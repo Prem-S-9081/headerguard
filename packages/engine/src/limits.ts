@@ -1,0 +1,16 @@
+export const LIMITS = {
+  MAX_HEADER_TEXT_CHARS: 262_144,
+  MAX_EML_BYTES: 5 * 1024 * 1024,
+  /** Header block of an .eml, in bytes (4x the char limit: worst-case UTF-8). Body is never decoded. */
+  MAX_HEADER_BLOCK_BYTES: 1_048_576,
+  MAX_HEADER_COUNT: 1_000,
+  MAX_HEADER_NAME_CHARS: 256,
+  MAX_HEADER_VALUE_CHARS: 65_536,
+  MAX_FIELD_CHARS: 2_048,
+  MAX_ADDRESSES_PER_FIELD: 200,
+  MAX_HOPS: 100,
+  MAX_FINDINGS: 200,
+  MAX_EVIDENCE_PER_FINDING: 50,
+  MAX_FILENAME_CHARS: 255,
+  MAX_ISSUES: 200,
+} as const;
