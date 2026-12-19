@@ -2,7 +2,7 @@ import { z } from "zod";
 import { EvidenceRefSchema, TrustAssessmentSchema, untrustedText } from "./common";
 import { LIMITS } from "../limits";
 
-export const AuthMechanismSchema = z.enum(["spf", "dkim", "dmarc", "arc"]);
+export const AuthMechanismSchema = z.enum(["spf", "dkim", "dmarc", "arc", "unknown"]);
 export const AuthResultSchema = z.enum([
   "pass", "fail", "softfail", "neutral", "none", "temperror", "permerror", "policy", "not-reported", "unrecognized",
 ]);
@@ -32,11 +32,11 @@ export const AuthenticationFindingSchema = z
         signingSelector: untrustedText().nullable(),
       })
       .strict(),
-    properties: z.record(z.string(), untrustedText()),
+    properties: z.record(untrustedText(), untrustedText()).refine(p => Object.keys(p).length <= LIMITS.MAX_AUTH_PROPERTIES),
     alignment: z.object({ spf: AlignmentSchema, dkim: AlignmentSchema }).strict().nullable(),
-    arcInstance: z.number().int().positive().nullable(),
+    arcInstance: z.number().int().positive().max(LIMITS.MAX_ARC_INSTANCE).nullable(),
     explanation: untrustedText(2_000),
-    evidence: z.array(EvidenceRefSchema).max(LIMITS.MAX_EVIDENCE_PER_FINDING),
+    evidence: z.array(EvidenceRefSchema).min(1).max(LIMITS.MAX_EVIDENCE_PER_FINDING),
   })
   .strict();
 export type AuthenticationFinding = z.infer<typeof AuthenticationFindingSchema>;

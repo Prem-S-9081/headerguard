@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { TrustAssessmentSchema, untrustedText } from "./common";
+import { EvidenceRefSchema, TrustAssessmentSchema, untrustedText } from "./common";
 
 export const RoutingHopSchema = z
   .object({
@@ -12,6 +12,9 @@ export const RoutingHopSchema = z
     byHost: untrustedText().nullable(),
     protocol: untrustedText(64).nullable(),
     timestamp: z.object({ raw: untrustedText(), iso: z.string().datetime({ offset: true }).nullable() }).strict().nullable(),
+    evidence: EvidenceRefSchema,
+    encryption: z.enum(["tls-reported", "plaintext-reported", "unknown"]),
+    delayMs: z.number().int().nullable(),
     trust: TrustAssessmentSchema,
     issues: z.array(untrustedText(500)).max(20),
   })

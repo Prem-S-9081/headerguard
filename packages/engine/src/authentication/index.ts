@@ -1,0 +1,1 @@
+export { analyzeAuthentication } from "./analyzer";

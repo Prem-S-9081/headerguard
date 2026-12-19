@@ -16,13 +16,13 @@ export const AnalysisReportSchema = z
     generatedAt: z.string().datetime({ offset: true }),
     input: z.object({ kind: z.enum(["raw-headers", "eml"]), sizeBytes: z.number().int().nonnegative() }).strict(),
     parsed: ParsedEmailSchema,
-    authentication: z.array(AuthenticationFindingSchema).max(200),
+    authentication: z.array(AuthenticationFindingSchema).max(LIMITS.MAX_AUTH_FINDINGS),
     exchange: ExchangeAnalysisSchema,
     routing: z.array(RoutingHopSchema).max(LIMITS.MAX_HOPS),
     findings: z.array(SecurityFindingSchema).max(LIMITS.MAX_FINDINGS),
     risk: RiskAssessmentSchema,
     independentChecksPerformed: z.tuple([]),
-    limitations: z.array(untrustedText(1_000)).min(1).max(50),
+    limitations: z.array(untrustedText(1_000)).min(1).max(LIMITS.MAX_LIMITATIONS),
   })
   .strict();
 export type AnalysisReport = z.infer<typeof AnalysisReportSchema>;
