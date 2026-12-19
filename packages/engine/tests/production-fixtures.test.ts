@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { analyzeEmail, AnalysisReportSchema } from "../src";
-import { raw } from "./helpers";
+import { raw, eml } from "./helpers";
 const metadata = { reportId: "hg-0123456789abcdef", generatedAt: "2026-01-01T00:00:00.000Z" };
 function run(text: string) {
   const result = analyzeEmail(raw(text), metadata);
@@ -70,5 +70,25 @@ describe("Phase 4A audit corrections", () => {
   it("leaves malformed and duplicate metadata unknown", () => {
     const report = run("X-Forefront-Antispam-Report: CIP:999.1.1.1;CTRY:US;CTRY:GB;\n");
     expect(report.exchange.entries.every(e => e.interpretation.status === "unknown")).toBe(true);
+  });
+});
+
+// Exercise the same public entry point used by the future browser UI.
+describe("Phase 4E integrated fixture acceptance", () => {
+  it.each([1, 2, 3, 4, 5, 6, 7])("round-trips fixture %i without retaining the EML body", i => {
+    const text = readFileSync(new URL(`./fixtures/phase4/header${i}.txt`, import.meta.url), "utf8");
+    const header = text.trimEnd().replace(/\r?\n/g, "\r\n");
+    const marker = "HG_PRIVATE_BODY_SENTINEL_4E";
+    const a = run(header + "\r\n");
+    const b = analyzeEmail(eml(header + "\r\n\r\n" + marker), metadata);
+    if (!b.ok) throw new Error(b.error.code);
+    const serialized = JSON.stringify(b.value);
+    expect(serialized).not.toContain(marker);
+    expect(AnalysisReportSchema.safeParse(JSON.parse(serialized)).success).toBe(true);
+    expect(b.value.independentChecksPerformed).toEqual([]);
+    expect(b.value.findings).toEqual(a.findings);
+    expect(b.value.risk).toEqual(a.risk);
+    expect(b.value.metadata).toEqual(a.metadata);
+    expect(b.value.vendors).toEqual(a.vendors);
   });
 });

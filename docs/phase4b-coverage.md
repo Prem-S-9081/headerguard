@@ -1,6 +1,6 @@
 # Phase 4B vendor coverage
 
-The optional vendors section is emitted by the main pipeline; the standalone API remains available. Legacy reports without vendors remain accepted; older strict readers may reject new reports. All observations have indeterminate trust. No vendor score or verdict feeds risk or detection. Names are format clues only. Unknown namespace matches are opaque and unattributed. Evidence references must match parsed headers and cannot repeat an index. Parser truncation is reported conservatively.
+The optional vendors section is emitted by the main pipeline; the standalone API remains available. Legacy reports without vendors remain accepted; older strict readers may reject new reports. All observations have indeterminate trust. Numeric vendor scores do not feed risk or detection. The Phase 4D checkpoint adds low-severity findings for selected explicit reported verdicts; see phase4cde-status.md. Names are format clues only. Unknown namespace matches are opaque and unattributed. Evidence references must match parsed headers and cannot repeat an index. Parser truncation is reported conservatively.
 
 ## Sources and interpretation limits
 

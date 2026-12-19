@@ -18,3 +18,5 @@ export {
   type AnalysisMetadata,
 } from "./pipeline";
 export * from "./vendors";
+
+export * from "./metadata";
