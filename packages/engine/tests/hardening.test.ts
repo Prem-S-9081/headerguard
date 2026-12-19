@@ -51,11 +51,31 @@ describe("Final audit regressions", () => {
     const report = run("X-Forefront-Antispam-Report: SCL:1;SCL:9", "X-Microsoft-Antispam: BCL:1", "X-Microsoft-Antispam: BCL:8");
     expect(report.findings.filter(f => f.ruleId === "DET-006").map(f => f.evidence.length)).toEqual([1, 2]);
   });
-  it("AUD-005 does not expose omitted singleton entries", () => {
-    const report = run("X-Forefront-Antispam-Report: " + "XYZ:1;".repeat(1001), "X-MS-Exchange-Organization-SCL: 9");
-    expect(report.exchange.entries).toHaveLength(1000);
-    expect(report.exchange.scl).toBeNull();
+  it("AUD-005 retains prioritized singleton entries within the entry limit", () => {
+  const report = run(
+    "X-Forefront-Antispam-Report: " + "XYZ:1;".repeat(1001),
+    "X-MS-Exchange-Organization-SCL: 9"
+  );
+
+  expect(report.exchange.entries).toHaveLength(1000);
+
+  expect(report.exchange.scl).not.toBeNull();
+
+  expect(report.exchange.scl).toMatchObject({
+    headerIndex: 1,
+    headerName: "X-MS-Exchange-Organization-SCL",
+    key: "SCL",
+    rawValue: " 9",
+    signalKind: "spam",
+    interpretation: {
+      status: "documented",
+    },
   });
+
+  expect(report.exchange.entries).toContainEqual(
+    report.exchange.scl
+  );
+});
   it("AUD-006 preserves structured diagnostics beyond the limitation text cap", () => {
     const report = run(...Array.from({length: 60}, () => "Authentication-Results: mx.example; spf=pass (unclosed"));
     expect(report.findings.find(f => f.ruleId === "DET-005")?.evidence).toHaveLength(50);

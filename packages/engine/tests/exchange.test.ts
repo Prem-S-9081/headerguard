@@ -208,3 +208,33 @@ describe("Phase 4A increment 2", () => {
     expect(run("X-Forefront-Antispam-Report-Untrusted: CAT:PHSH;SFTY:9.25;").entries.every(e => e.interpretation.status === "unknown")).toBe(true);
   });
 });
+
+describe("Phase 4A increment 3", () => {
+  it("extracts mailbox fields without interpreting them", () => {
+    const r = run("X-Microsoft-Antispam-Mailbox-Delivery: ucf:0;dest:I;dest:J;");
+    expect(r.entries.filter(e => e.key === "MAILBOX:dest").map(e => e.rawValue)).toEqual(["I", "J"]);
+    expect(r.entries.every(e => e.interpretation.status === "unknown")).toBe(true);
+  });
+  it("keeps malformed mailbox fields opaque", () => {
+    expect(run("X-Microsoft-Antispam-Mailbox-Delivery: dest:I;broken").entries).toHaveLength(1);
+  });
+  it("extracts observed ATP tokens without assigning meanings", () => {
+    const r = run("X-MS-Exchange-AtpMessageProperties: SA|SL");
+    expect(r.entries.filter(e => e.key === "ATP_PROPERTY").map(e => e.rawValue)).toEqual(["SA", "SL"]);
+    expect(r.entries.every(e => e.interpretation.status === "unknown")).toBe(true);
+  });
+  it("captures focused inbox metadata without asserting bypass", () => {
+    const r = run("X-MS-Exchange-Organization-BypassFocusedInbox: true");
+    expect(r.entries[1]?.key).toBe("FOCUSED_INBOX_BYPASS");
+    expect(r.entries[1]?.interpretation.status).toBe("unknown");
+  });
+  it("recognizes the alternate untrusted spelling without interpreting it", () => {
+    const r = run("X-Forefront-Antispam-ReportUntrusted: SCL:9;CAT:PHSH;");
+    expect(r.present).toBe(true);
+    expect(r.entries[0]?.interpretation.status).toBe("unknown");
+    expect(r.scl).toBeNull();
+  });
+  it("rejects invalid tenant and latency syntax", () => {
+    for (const h of ["X-MS-Exchange-CrossTenant-Id: 12345678-1234-1234-1234-123456789abz", "X-MS-Exchange-Transport-EndToEndLatency: 00:00:60", "X-MS-Exchange-Transport-EndToEndLatency: 00:00:01.12345678"]) expect(run(h).entries[0]?.key).toBeNull();
+  });
+});

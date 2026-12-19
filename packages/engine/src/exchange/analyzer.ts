@@ -1,3 +1,4 @@
+import { isIPv4, isIPv6 } from "../routing/ip-address";
 import { LIMITS } from "../limits";
 import type {
   ExchangeAnalysis,
@@ -30,7 +31,7 @@ const HEADERS = {
 // Candidate names are recognized as opaque metadata, not verified vendor provenance.
 const EXTRA_HEADERS = new Set([
   "x-microsoft-antispam-mailbox-delivery", "x-ms-exchange-atpmessageproperties",
-  "x-forefront-antispam-report-untrusted", "x-microsoft-antispam-untrusted",
+  "x-forefront-antispam-report-untrusted", "x-forefront-antispam-reportuntrusted", "x-microsoft-antispam-untrusted",
   "x-ms-exchange-transport-endtoendlatency", "x-ms-exchange-organization-bulkcategory",
   "x-ms-exchange-organization-messagedirectionality", "x-ms-exchange-crosstenant-id",
   "x-ms-exchange-crosstenant-authas", "x-ms-exchange-crosstenant-authsource",
@@ -62,7 +63,7 @@ const codes = new Map<string, string>([
   ["SFV:SKS", "Prior spam marking honored."],
   ["IPV:CAL", "Reported connection allow-list bypass."],
   ["IPV:NLI", "Reported IP absent from reputation lists."],
-  ["CAT:NONE", "No threat category reported."],
+  ["CAT:NONE", "No spam category reported in documented troubleshooting examples; not proof of safety."],
   ["CAT:AMP", "Reported threat policy category: anti-malware."],
   ["CAT:BIMP", "Reported threat policy category: brand impersonation."],
   ["CAT:BULK", "Reported threat policy category: bulk mail."],
@@ -98,8 +99,21 @@ function interpret(key: string, value: string): Interpretation {
     return { status: "documented", source: SOURCE,
       meaning: `Reported bulk complaint level ${v}; higher levels indicate greater complaint likelihood.` };
   }
+  const metadata: Record<string, string> = {
+    CIP: "Reported connecting IP address; not independently verified.",
+    CTRY: "Reported country code derived from connecting IP; not verified.",
+    H: "Reported SMTP greeting; hostname ownership not verified.",
+    LANG: "Reported message language code; not independently verified.",
+    PTR: "Reported reverse DNS name; no DNS lookup performed.",
+  };
+  const hostname = /^(?=.{1,253}\.?$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.?$/i;
+  const valid = key === "CIP" ? isIPv4(v) || isIPv6(v)
+    : key === "CTRY" ? /^[A-Z]{2}$/.test(v)
+    : key === "LANG" ? /^[a-z]{2,3}(?:_[A-Z]{2})?$/.test(v)
+    : key === "H" || key === "PTR" ? hostname.test(v) : false;
+  if (valid && metadata[key]) return { status: "documented", source: SOURCE, meaning: metadata[key] };
   const meaning = codes.get(`${key}:${v}`);
-  return meaning ? { status: "documented", meaning, source: SOURCE } : UNKNOWN;
+  return meaning ? { status: "documented", meaning, source: key === "CAT" && v === "NONE" ? "https://learn.microsoft.com/en-us/defender-office-365/anti-spam-policies-troubleshooting" : SOURCE } : UNKNOWN;
 }
 
 function signalKind(
@@ -174,20 +188,23 @@ export function analyzeExchange(
     }
   };
 
+  // Bounded priority buckets preserve original order among retained entries.
+  const buckets: { entry: ExchangeEntry; order: number }[][] = [[], [], [], [], []];
+  let count = 0;
+  let order = 0;
   const add = (entry: ExchangeEntry): void => {
-    if (
-      result.entries.length < LIMITS.MAX_HEADER_COUNT
-    ) {
-      result.entries.push(entry);
-    } else if (
-      !result.notes.includes(
-        "Exchange entry limit reached.",
-      )
-    ) {
-      result.notes.push(
-        "Exchange entry limit reached.",
-      );
+    const name = entry.headerName.toLowerCase();
+    const priority = Object.values(HEADERS).some(n => n === name && n !== HEADERS.forefront && n !== HEADERS.antispam) ? 0
+      : entry.key && ["SCL", "BCL", "CAT", "SFV", "SFTY", "IPV", "DIR", "SRV"].includes(entry.key) && !EXTRA_HEADERS.has(name) ? 1
+      : entry.interpretation.status === "documented" ? 2 : entry.key ? 3 : 4;
+    const item = { entry, order: order++ };
+    if (count === LIMITS.MAX_HEADER_COUNT) {
+      addNote("Exchange entry limit reached.");
+      for (let i = buckets.length - 1; i > priority; i--) {
+        if (buckets[i]!.length) { buckets[i]!.pop(); count--; break; }
+      }
     }
+    if (count < LIMITS.MAX_HEADER_COUNT) { buckets[priority]!.push(item); count++; }
   };
 
   const singletonFields = [
@@ -242,6 +259,9 @@ export function analyzeExchange(
           meaning: "Reported original source information after enhanced filtering; source identity is not verified." };
       }
       const value = header.unfoldedValue.trim();
+      if (header.normalizedName === "x-customspam" && /^[\x20-\x7e]{1,256}$/.test(value)) {
+        entry.interpretation = { status: "documented", source: SOURCE, meaning: "Reported advanced spam filter setting match; specific option not interpreted." };
+      }
       if (header.normalizedName === "x-ms-exchange-enablefirstcontactsafetytip" && value === "Enable") {
         entry.interpretation = { status: "documented", source: "https://learn.microsoft.com/en-us/defender-office-365/anti-phishing-policies-about", meaning: "Reported request to enable first contact safety tip; display is not verified." };
       }
@@ -252,7 +272,22 @@ export function analyzeExchange(
       if (header.normalizedName === "x-ms-exchange-transport-endtoendlatency" && /^\d{2}:[0-5]\d:[0-5]\d(?:\.\d{1,7})?$/.test(value)) {
         entry.key = "ENDTOENDLATENCY";
       }
+      // Preserve the original entry, then extract syntax-only metadata.
       add(entry);
+      if (header.normalizedName === "x-microsoft-antispam-mailbox-delivery") {
+        const compound = exchangeCompoundValue(header);
+        const parts = compound?.split(";").map(p => p.trim()).filter(Boolean) ?? [];
+        const tags = parts.map(p => /^([A-Za-z][A-Za-z0-9]{0,63}):([^;]*)$/.exec(p));
+        if (tags.length && tags.every(t => t !== null)) {
+          for (const tag of tags) {
+            if (tag) add(makeEntry(header, `MAILBOX:${tag[1]}`, tag[2] ?? "", true));
+          }
+        }
+      } else if (header.normalizedName === "x-ms-exchange-atpmessageproperties" && /^[A-Za-z0-9]{1,32}(?:\|[A-Za-z0-9]{1,32})*$/.test(value)) {
+        for (const token of value.split("|")) add(makeEntry(header, "ATP_PROPERTY", token, true));
+      } else if (header.normalizedName === "x-ms-exchange-organization-bypassfocusedinbox" && value) {
+        add(makeEntry(header, "FOCUSED_INBOX_BYPASS", value, true));
+      }
       continue;
     }
 
@@ -297,6 +332,8 @@ export function analyzeExchange(
       if (key && (counts.get(key) ?? 0) > 1) addNote(`Header ${header.index}: duplicate Exchange tag ${key}.`);
     }
   }
+
+  result.entries = buckets.flat().sort((a, b) => a.order - b.order).map(item => item.entry);
 
   for (const [field, name, key] of singletonFields) {
     const matching = headers.filter(

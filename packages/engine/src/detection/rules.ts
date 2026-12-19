@@ -324,7 +324,7 @@ export function detectFindings(
   for (const header of input.parsed.headers) {
     if (incompleteHeader(input.parsed, header)) continue;
     const allowed = header.normalizedName === "x-forefront-antispam-report"
-      ? new Set(["SCL", "SFV", "CAT", "DIR", "SRV"])
+      ? new Set(["SCL", "SFV", "CAT", "DIR", "SRV", "SFTY", "IPV"])
       : header.normalizedName === "x-microsoft-antispam" ? new Set(["BCL"]) : null;
     if (!allowed) continue;
     const compound = exchangeCompoundValue(header);
@@ -347,6 +347,18 @@ export function detectFindings(
           recommendedAction: "Review trusted Exchange message traces.", correlationGroup: "exchange" });
       }
     }
+  }
+
+  // Compare standalone and compound SCL without assuming processing-stage equivalence.
+  const compoundScl = first.get("x-forefront-antispam-report:SCL");
+  if (compoundScl && /^(?:-1|[0-9])$/.test(compoundScl.value)) {
+    const different = input.parsed.headers.find(h => h.normalizedName === "x-ms-exchange-organization-scl"
+      && !incompleteHeader(input.parsed, h) && /^(?:-1|[0-9])$/.test(h.unfoldedValue.trim())
+      && h.unfoldedValue.trim() !== compoundScl.value);
+    if (different) add({ ruleId: "DET-006", category: "exchange", title: "Different standalone and compound SCL",
+      description: "Reported SCL values differ.", severity: "low", confidence: "medium",
+      evidence: [compoundScl.ref, evidence(different)], limitations: "Different processing stages may legitimately report different values; provenance is not verified.",
+      recommendedAction: "Compare trusted Exchange message traces.", correlationGroup: "exchange" });
   }
 
   // DET-007: uncertain authentication provenance.

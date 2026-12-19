@@ -33,3 +33,42 @@ describe("Sanitized sample-derived fixtures", () => {
     expect(report.exchange.entries.every(e => e.interpretation.status === "unknown")).toBe(true);
   });
 });
+
+describe("Phase 4A pipeline isolation", () => {
+  it("does not turn untrusted category differences into DET-006", () => {
+    const report = run("From: sender@example.com\nX-Forefront-Antispam-Report: CAT:NONE;SCL:1;\nX-Forefront-Antispam-ReportUntrusted: CAT:PHSH;SCL:9;\nX-Microsoft-Antispam-Mailbox-Delivery: dest:J;\n");
+    expect(report.findings.some(f => f.ruleId === "DET-006")).toBe(false);
+    expect(report.exchange.trust.level).toBe("indeterminate");
+    expect(report.exchange.entries.some(e => e.key === "MAILBOX:dest" && e.interpretation.status === "unknown")).toBe(true);
+  });
+});
+
+describe("Phase 4A audit corrections", () => {
+  it("retains core entries under proprietary entry contention", () => {
+    const report = run("X-Microsoft-Antispam-Mailbox-Delivery: " + "dest:J;".repeat(1100) + "\nX-MS-Exchange-Organization-SCL: 7\nX-Forefront-Antispam-Report: CAT:SPM;\n");
+    expect(report.exchange.entries.length).toBe(1000);
+    expect(report.exchange.scl?.rawValue.trim()).toBe("7");
+    expect(report.exchange.entries.some(e => e.key === "CAT")).toBe(true);
+    expect(report.exchange.trust.level).toBe("indeterminate");
+  });
+  it("extracts encoded mailbox fields without interpretation", () => {
+    const report = run("X-Microsoft-Antispam-Mailbox-Delivery: =?utf-8?Q?dest:J=3B?=\n");
+    expect(report.exchange.entries.some(e => e.key === "MAILBOX:dest" && e.interpretation.status === "unknown")).toBe(true);
+  });
+  it("reports safety and IP verdict differences conservatively", () => {
+    const report = run("X-Forefront-Antispam-Report: SFTY:9.19;IPV:CAL;\nX-Forefront-Antispam-Report: SFTY:9.25;IPV:NLI;\n");
+    expect(report.findings.filter(f => f.ruleId === "DET-006" && f.severity === "low")).toHaveLength(2);
+  });
+  it("reports standalone versus compound SCL differences", () => {
+    const report = run("X-Forefront-Antispam-Report: SCL:1;\nX-MS-Exchange-Organization-SCL: 7\n");
+    expect(report.findings.some(f => f.ruleId === "DET-006" && f.evidence.length === 2 && f.severity === "low")).toBe(true);
+  });
+  it("interprets documented metadata syntax without verifying it", () => {
+    const report = run("X-Forefront-Antispam-Report: CIP:192.0.2.1;CTRY:US;H:mail.example.com;LANG:en;PTR:mail.example.com;\n");
+    expect(report.exchange.entries.every(e => e.interpretation.status === "documented")).toBe(true);
+  });
+  it("leaves malformed and duplicate metadata unknown", () => {
+    const report = run("X-Forefront-Antispam-Report: CIP:999.1.1.1;CTRY:US;CTRY:GB;\n");
+    expect(report.exchange.entries.every(e => e.interpretation.status === "unknown")).toBe(true);
+  });
+});
