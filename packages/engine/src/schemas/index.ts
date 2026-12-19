@@ -7,3 +7,5 @@ export * from "./routing";
 export * from "./finding";
 export * from "./risk";
 export * from "./report";
+
+export * from "./vendor";
