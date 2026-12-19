@@ -140,3 +140,34 @@ describe("Exchange analyzer", () => {
     expect(run("X-Forefront-Antispam-Report: SCL:9;broken").entries[0]?.interpretation.status).toBe("unknown");
   });
 });
+
+describe("Phase 4A conservative Microsoft coverage", () => {
+  it("recognizes mailbox delivery without guessing proprietary codes", () => {
+    const r = run("X-Microsoft-Antispam-Mailbox-Delivery: ucf:0;dest:I;");
+    expect(r.entries[0]?.interpretation.status).toBe("unknown");
+    expect(r.present).toBe(true);
+  });
+  it("does not promote untrusted compound values", () => {
+    const r = run("X-Forefront-Antispam-Report-Untrusted: SCL:9;SFV:SPM;", "X-Microsoft-Antispam-Untrusted: BCL:9;");
+    expect(r.entries).toHaveLength(2);
+    expect(r.entries.every(e => e.interpretation.status === "unknown")).toBe(true);
+    expect(r.scl).toBeNull();
+    expect(r.trust.level).toBe("indeterminate");
+  });
+  it("recognizes documented enhanced filtering header names", () => {
+    const r = run("X-MS-Exchange-SkipListedInternetSender: 192.0.2.1", "X-MS-Exchange-ExternalOriginalInternetSender: 192.0.2.2");
+    expect(r.entries.every(e => e.interpretation.status === "documented")).toBe(true);
+    expect(r.entries.map(e => e.headerIndex)).toEqual([1, 2]);
+  });
+  it("does not interpret empty enhanced filtering evidence", () => {
+    expect(run("X-MS-Exchange-SkipListedInternetSender: ").entries[0]?.interpretation.status).toBe("unknown");
+  });
+  it("interprets documented IP verdicts", () => {
+    for (const value of ["CAL", "NLI"]) expect(run(`X-Forefront-Antispam-Report: IPV:${value};`).entries[0]?.interpretation.status).toBe("documented");
+  });
+  it("keeps opaque Microsoft message info unchanged", () => {
+    const r = run("X-Microsoft-Antispam-Message-Info: opaque-token");
+    expect(r.entries[0]?.rawValue.trim()).toBe("opaque-token");
+    expect(r.entries[0]?.interpretation.status).toBe("unknown");
+  });
+});

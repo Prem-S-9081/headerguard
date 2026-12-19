@@ -19,7 +19,7 @@ describe("Sanitized sample-derived fixtures", () => {
       if (i === 0 || i === 1 || i === 3) expect(report.findings.some(f => f.ruleId === "DET-002")).toBe(true);
       if (i === 4 || i === 5) {
         expect(report.exchange.entries.some(e => e.key === "SFV" && e.rawValue === "NSPM" && e.interpretation.status === "documented")).toBe(true);
-        expect(report.exchange.entries.some(e => e.key === "CAT" && e.rawValue === "NONE" && e.interpretation.status === "unknown")).toBe(true);
+        expect(report.exchange.entries.some(e => e.key === "CAT" && e.rawValue === "NONE" && e.interpretation.status === "documented")).toBe(true);
       }
       expect(report.risk.contributingFindingIds.every(id => report.findings.some(f => f.id === id))).toBe(true);
     });
