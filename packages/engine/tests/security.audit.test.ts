@@ -59,3 +59,44 @@ it("classifies ARC verdict beyond the property cap", () => {
 it("does not mistake commented or quoted cv for a verdict", () => {
   expect(run('ARC-Seal: i=1; x="cv=pass"; (cv=fail)').authentication[0]?.reportedResult).toBe("not-reported");
 });
+
+it("analyzes hostile URL declarations without invoking common network APIs", () => {
+  const names = ["fetch", "XMLHttpRequest", "WebSocket", "EventSource"] as const;
+  const originals = names.map(name => Object.getOwnPropertyDescriptor(globalThis, name));
+  const calls: string[] = [];
+  try {
+    for (const name of names) {
+      Object.defineProperty(globalThis, name, { configurable: true, writable: true, value: function () {
+        calls.push(name);
+        throw new Error("Unexpected network access");
+      } });
+    }
+    const report = run("List-Unsubscribe: <https://example.invalid/private>",
+      "List-Unsubscribe-Post: List-Unsubscribe=One-Click",
+      "Content-Type: text/html", "Received: from example.invalid by mx.example.invalid");
+    expect(report.independentChecksPerformed).toEqual([]);
+    expect(calls).toEqual([]);
+  } finally {
+    names.forEach((name, i) => {
+      const original = originals[i];
+      if (original) Object.defineProperty(globalThis, name, original);
+      else Reflect.deleteProperty(globalThis, name);
+    });
+  }
+});
+
+it("bounds integrated output under mixed header contention", () => {
+  const report = run(...Array.from({ length: 900 }, (_, i) => {
+    switch (i % 3) {
+      case 0: return "Received: by mx.example.invalid";
+      case 1: return "Authentication-Results: mx.example.invalid; spf=pass smtp.mailfrom=example.com";
+      default: return "X-Forefront-Antispam-Report: CAT:PHSH;SCL:9;";
+    }
+  }));
+  expect(report.parsed.headers).toHaveLength(901);
+  expect(report.routing.length).toBeLessThanOrEqual(LIMITS.MAX_HOPS);
+  expect(report.authentication.length).toBeLessThanOrEqual(LIMITS.MAX_AUTH_FINDINGS);
+  expect(report.findings.length).toBeLessThanOrEqual(LIMITS.MAX_FINDINGS);
+  expect(report.limitations.length).toBeLessThanOrEqual(LIMITS.MAX_LIMITATIONS);
+  expect(report.findings.every(f => f.evidence.length <= LIMITS.MAX_EVIDENCE_PER_FINDING)).toBe(true);
+});

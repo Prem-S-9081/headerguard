@@ -17,7 +17,8 @@ export interface IdentitySignal {
     | "return-path-domain-mismatch"
     | "authentication-domain-mismatch"
     | "conflicting-from"
-    | "display-name-mismatch";
+    | "display-name-mismatch"
+    | "display-local-part-mismatch";
 
   evidence: EvidenceRef[];
 }
@@ -176,6 +177,18 @@ export function analyzeIdentity(
           from.sourceHeaderIndex,
         ]),
       });
+    }
+  }
+
+  // Compare simple explicit mailboxes only; ignore case-only local differences.
+  if (from?.address && from.displayName && fromDomain) {
+    const display = from.displayName.trim();
+    const actual = from.address;
+    if (/^[^<>@]+@[^<>@]+$/.test(display) && /^[^<>@]+@[^<>@]+$/.test(actual) &&
+        domain(display) === fromDomain &&
+        display.split("@")[0]!.toLowerCase() !== actual.split("@")[0]!.toLowerCase()) {
+      signals.push({ kind: "display-local-part-mismatch",
+        evidence: references(email, [from.sourceHeaderIndex]) });
     }
   }
 

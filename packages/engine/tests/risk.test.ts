@@ -149,3 +149,28 @@ it("AUD-004 retains the strongest groups and all contributing references", () =>
   const retained = new Set(risk.correlationGroups.flatMap(g => g.findingIds));
   expect(risk.contributingFindingIds.every(id => retained.has(id))).toBe(true);
 });
+
+it("discloses finding truncation and never uses omitted evidence", () => {
+  const findings = Array.from({ length: 201 }, (_, i) => finding({
+    id: `F-${String(i + 1).padStart(3, "0")}`,
+    severity: i === 200 ? "critical" : "low",
+  }));
+  const risk = assessRisk(findings);
+  expect(risk.classification).toBe("low");
+  expect(risk.limitations).toContain("Additional findings were omitted because the finding limit was exceeded.");
+  expect(risk.correlationGroups.flatMap(g => g.findingIds)).not.toContain("F-201");
+  expect(RiskAssessmentSchema.safeParse(risk).success).toBe(true);
+});
+
+it("uses individual finding IDs when correlation is absent and retains the strongest correlated finding", () => {
+  const risk = assessRisk([
+    finding({ correlationGroup: null }),
+    finding({ id: "F-002", correlationGroup: null }),
+    finding({ id: "F-003", severity: "low" }),
+    finding({ id: "F-004", severity: "high" }),
+  ]);
+  expect(risk.classification).toBe("high");
+  expect(risk.correlationGroups).toHaveLength(3);
+  expect(risk.contributingFindingIds).toEqual(["F-004", "F-001", "F-002"]);
+  expect(RiskAssessmentSchema.safeParse(risk).success).toBe(true);
+});

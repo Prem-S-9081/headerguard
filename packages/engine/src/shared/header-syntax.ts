@@ -8,8 +8,13 @@ export function evidence(h: RawHeader): EvidenceRef {
   return { headerIndex: h.index, headerName: h.name, rawValue: h.rawValue, note: null };
 }
 
-export function unknownTrust(): TrustAssessment {
-  return { level: "indeterminate", basis: "No independently established receiving trust boundary." };
+export function unknownTrust(): TrustAssessment & {
+  level: "indeterminate";
+} {
+  return {
+    level: "indeterminate",
+    basis: "No independently established receiving trust boundary."
+  };
 }
 
 /** Linear scanner: comments are removed; quoted and bracketed delimiters are protected. */

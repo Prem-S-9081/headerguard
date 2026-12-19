@@ -17,3 +17,6 @@ export {
   type Phase4Analysis,
   type AnalysisMetadata,
 } from "./pipeline";
+export * from "./vendors";
+
+export * from "./metadata";

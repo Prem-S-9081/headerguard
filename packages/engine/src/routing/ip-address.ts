@@ -24,3 +24,20 @@ export function extractIp(s: string): string | null {
   }
   return null;
 }
+
+/** Canonical comparison key, not an ownership or routability assertion. */
+export function ipComparisonKey(input: string): string | null {
+  if (isIPv4(input)) return `v4:${input}`;
+  if (!isIPv6(input)) return null;
+  let value = input;
+  if (value.includes(".")) {
+    const index = value.lastIndexOf(":");
+    const bytes = value.slice(index + 1).split(".").map(Number);
+    value = value.slice(0, index + 1) + ((bytes[0]! << 8) | bytes[1]!).toString(16) + ":" + ((bytes[2]! << 8) | bytes[3]!).toString(16);
+  }
+  const halves = value.split("::");
+  const left = halves[0] ? halves[0].split(":") : [];
+  const right = halves[1] ? halves[1].split(":") : [];
+  const groups = halves.length === 2 ? [...left, ...Array<string>(8 - left.length - right.length).fill("0"), ...right] : left;
+  return "v6:" + groups.map(group => parseInt(group, 16).toString(16)).join(":");
+}

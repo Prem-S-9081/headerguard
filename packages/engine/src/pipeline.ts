@@ -17,6 +17,8 @@ import { analyzeAuthentication } from "./authentication";
 import { analyzeExchange } from "./exchange";
 import { analyzeIdentity } from "./identity";
 import { detectFindings } from "./detection";
+import { analyzeMetadata } from "./metadata";
+import { analyzeVendors } from "./vendors";
 import { assessRisk } from "./risk";
 
 export interface Phase3Analysis {
@@ -152,7 +154,10 @@ export function analyzeEmailInput(
     const exchange = analyzeExchange(parsed);
     const identity = analyzeIdentity(parsed, auth.findings);
 
+    const vendors = analyzeVendors(parsed);
+    const messageMetadata = analyzeMetadata(parsed);
     const findings = detectFindings({
+      vendors: vendors.observations,
       parsed,
       routing: routing.hops,
       authentication: auth.findings,
@@ -194,6 +199,8 @@ export function analyzeEmailInput(
       parsed,
       authentication: auth.findings,
       exchange,
+      vendors,
+      metadata: messageMetadata,
       routing: routing.hops,
       findings,
       risk,
