@@ -56,3 +56,14 @@ export function domain(value: string | null, mailboxAllowed = true): string | nu
 export function incompleteHeader(email: ParsedEmail, h: RawHeader): boolean {
   return h.rawValue.length >= LIMITS.MAX_HEADER_VALUE_CHARS || email.issues.some(i => i.code === "header-too-long" && i.headerIndex === h.index);
 }
+
+/** Microsoft sometimes encodes an entire compound report as MIME encoded words. */
+export function exchangeCompoundValue(h: RawHeader): string | null {
+  const raw = h.unfoldedValue;
+  if (!raw.includes("=?")) return raw;
+  // Do not reinterpret mixed literal/encoded syntax or incomplete decoding.
+  if (!/^(?:=\?[^?\s]+\?[bBqQ]\?[^?\s]+\?=(?:[ \t]+|$))+$/.test(raw)) return null;
+  const decoded = h.decodedValue;
+  if (!decoded || decoded.includes("=?") || /[\x00-\x1f\x7f\ufffd]/.test(decoded) || decoded.length >= LIMITS.MAX_HEADER_VALUE_CHARS) return null;
+  return decoded;
+}

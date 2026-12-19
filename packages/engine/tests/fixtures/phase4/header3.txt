@@ -1,0 +1,9 @@
+Date: Fri, 11 Dec 2026 01:12:31 +0000
+Message-ID: <fixture@sender.example>
+To: recipient@receiver.example
+From: sender@sender.example
+Authentication-Results: spf=fail smtp.mailfrom=other.example; dkim=none; dmarc=fail header.from=sender.example
+X-MS-Exchange-Organization-SCL: 9
+X-MS-Exchange-Organization-PCL: 2
+X-Forefront-Antispam-Report: SCL:9;SFV:SPM;CAT:HSPM;SFTY:9.25;DIR:INB;
+X-Microsoft-Antispam: BCL:0;

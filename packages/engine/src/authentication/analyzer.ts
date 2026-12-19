@@ -75,7 +75,9 @@ function make(h: RawHeader, source: NonNullable<Finding["reportedBy"]>["sourceHe
     properties: p, alignment: null, arcInstance,
     explanation: invalidVerdict ? "Reported verdict is malformed, ambiguous or exceeds field limit; see raw evidence." : raw === null ? "Signature or header observed; no verification verdict established." : "Header-reported assertion; not independently verified.", evidence: [evidence(h)] };
 }
-export function analyzeAuthentication(email: ParsedEmail): { findings: Finding[]; limitations: string[] } {
+export interface AuthenticationDiagnostic { headerIndex: number; kind: "malformed-or-incomplete" }
+export function analyzeAuthentication(email: ParsedEmail): { findings: Finding[]; limitations: string[]; diagnostics: AuthenticationDiagnostic[] } {
+  const diagnostics: AuthenticationDiagnostic[] = [];
   const findings: Finding[] = [];
   const limitations = ["Authentication assertions are unverified; no trusted receiving boundary or DNS policy is established.", "Alignment is limited to exact domain matches; relaxed alignment is not evaluated."];
   const note = (s: string): void => { if (limitations.length < LIMITS.MAX_LIMITATIONS - 2 && !limitations.includes(s)) limitations.push(s); else if (!limitations.includes(s) && !limitations.includes("Additional authentication diagnostics omitted.")) limitations.push("Additional authentication diagnostics omitted."); };
@@ -98,21 +100,25 @@ export function analyzeAuthentication(email: ParsedEmail): { findings: Finding[]
     const src = AuthSourceHeaderSchema.safeParse(h.normalizedName);
     if (!src.success) continue;
     const source = src.data;
-    if (incompleteHeader(email, h)) { note(`Header ${h.index}: potentially truncated authentication evidence; skipped.`); continue; }
-    const warn = () => note(`Header ${h.index}: ambiguous or omitted authentication properties.`);
+    const diagnose = (message: string): void => {
+      if (diagnostics.length < LIMITS.MAX_HEADER_COUNT && diagnostics[diagnostics.length - 1]?.headerIndex !== h.index) diagnostics.push({ headerIndex: h.index, kind: "malformed-or-incomplete" });
+      note(message);
+    };
+    if (incompleteHeader(email, h)) { diagnose(`Header ${h.index}: potentially truncated authentication evidence; skipped.`); continue; }
+    const warn = () => diagnose(`Header ${h.index}: ambiguous or omitted authentication properties.`);
     const { parts, malformed } = scan(h.unfoldedValue);
-    if (malformed) { note(`Header ${h.index}: malformed authentication syntax; skipped.`); continue; }
+    if (malformed) { diagnose(`Header ${h.index}: malformed authentication syntax; skipped.`); continue; }
     if (source === "authentication-results" || source === "arc-authentication-results") {
       const arc = source === "arc-authentication-results";
       const i = arc ? instance(/^i\s*=\s*(\d+)$/i.exec(parts.shift() ?? "")?.[1]) : null;
       const server = bounded(/^("(?:\\.|[^"\\])*"|[^\s=]+)(?:\s+\d+)?$/.exec(parts.shift() ?? "")?.[1]?.replace(/^"|"$/g, ""));
-      if (!server || (arc && i === null)) note(`Header ${h.index}: missing reporter or invalid ARC instance.`);
+      if (!server || (arc && i === null)) diagnose(`Header ${h.index}: missing reporter or invalid ARC instance.`);
       for (const part of parts) {
         if (findings.length >= LIMITS.MAX_AUTH_FINDINGS) break;
         if (!part) continue;
         if (part.toLowerCase() === "none") { note(`Header ${h.index}: reporter states no authentication results.`); continue; }
         const m = /^([a-z][a-z0-9_-]*)(?:\/\d+)?\s*=\s*([^\s]+)(?:\s+|$)/i.exec(part);
-        if (!m) { note(`Header ${h.index}: malformed authentication result.`); continue; }
+        if (!m) { diagnose(`Header ${h.index}: malformed authentication result.`); continue; }
         const mech = AuthMechanismSchema.safeParse(m[1]?.toLowerCase());
         const p = properties(part.slice(m[0].length), false, warn);
         if (!mech.success && m[1]) { if (Object.keys(p).length >= LIMITS.MAX_AUTH_PROPERTIES) { delete p[Object.keys(p)[0] ?? ""]; warn(); } p["reported-mechanism"] = m[1].slice(0, LIMITS.MAX_FIELD_CHARS); }
@@ -127,7 +133,7 @@ export function analyzeAuthentication(email: ParsedEmail): { findings: Finding[]
       const p = properties(h.unfoldedValue, true, warn);
       const arc = source !== "dkim-signature";
       const i = arc ? instance(p.i) : null;
-      if (arc && i === null) note(`Header ${h.index}: invalid or missing ARC instance.`);
+      if (arc && i === null) diagnose(`Header ${h.index}: invalid or missing ARC instance.`);
       const verdict = source === "arc-seal" ? arcSealVerdict(parts) : { raw: null, invalid: false };
       if (verdict.invalid) warn();
       add(make(h, source, arc ? "arc" : "dkim", verdict.raw, null, p, i, verdict.invalid));
@@ -135,5 +141,5 @@ export function analyzeAuthentication(email: ParsedEmail): { findings: Finding[]
   }
   if (findings.length >= LIMITS.MAX_AUTH_FINDINGS) limitations.push("Authentication finding limit reached; additional results may be omitted.");
   if (!findings.length) note("No usable authentication assertions; insufficient evidence.");
-  return { findings, limitations };
+  return { findings, limitations, diagnostics };
 }

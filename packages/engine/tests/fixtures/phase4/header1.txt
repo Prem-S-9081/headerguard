@@ -1,0 +1,9 @@
+Date: Fri, 11 Dec 2026 01:12:31 +0000
+Message-ID: <fixture@sender.example>
+To: recipient@receiver.example
+From: sender@sender.example
+Reply-To: reply@other.example
+Return-Path: bounce@third.example
+X-Forefront-Antispam-Report: CIP:192.0.2.1;IPV:NLI;EFVD:NLI
+X-MS-Exchange-Organization-SCL: 7
+X-MS-Exchange-Organization-AuthAs: Anonymous

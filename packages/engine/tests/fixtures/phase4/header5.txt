@@ -1,0 +1,12 @@
+Date: Fri, 11 Dec 2026 01:12:31 +0000
+Message-ID: <fixture@sender.example>
+To: recipient@receiver.example
+From: Service <notice@sender.example>
+Return-Path: <bounce@mailer.example>
+Authentication-Results: mx.microsoft.com 1; spf=pass smtp.mailfrom=mailer.example; dkim=pass header.d=sender.example; dkim=pass header.d=mailer.example; dmarc=pass header.from=sender.example; compauth=pass reason=100
+X-MS-Exchange-Organization-AuthAs: Anonymous
+X-MS-Exchange-Organization-SCL: 1
+X-Microsoft-Antispam: BCL:3;ARA:13230040;
+X-Forefront-Antispam-Report: =?utf-8?B?Q0lQOjE5Mi4wLjIuMTtTQ0w6MTtTUlY6O0lQVjpO?=
+ =?utf-8?B?TEk7U0ZWOk5TUE07Q0FUOk5PTkU7?=
+ =?utf-8?Q?DIR:INB;?=

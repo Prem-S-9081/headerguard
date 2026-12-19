@@ -1,1 +1,1 @@
-export { analyzeAuthentication } from "./analyzer";
+export { analyzeAuthentication, type AuthenticationDiagnostic } from "./analyzer";
