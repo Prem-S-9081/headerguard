@@ -27,8 +27,23 @@ const HEADERS = {
   authSource: "x-ms-exchange-organization-authsource",
 } as const;
 
+// Candidate names are recognized as opaque metadata, not verified vendor provenance.
+const EXTRA_HEADERS = new Set([
+  "x-microsoft-antispam-mailbox-delivery", "x-ms-exchange-atpmessageproperties",
+  "x-forefront-antispam-report-untrusted", "x-microsoft-antispam-untrusted",
+  "x-ms-exchange-transport-endtoendlatency", "x-ms-exchange-organization-bulkcategory",
+  "x-ms-exchange-organization-messagedirectionality", "x-ms-exchange-crosstenant-id",
+  "x-ms-exchange-crosstenant-authas", "x-ms-exchange-crosstenant-authsource",
+  "x-ms-exchange-skiplistedinternetsender", "x-ms-exchange-externaloriginalinternetsender",
+  "x-ms-exchange-organization-bypassfocusedinbox", "x-ms-exchange-organization-safetytip",
+  "x-ms-office365-filtering-correlation-id", "x-ms-traffictypediagnostic",
+  "x-ms-exchange-organization-spamdiagnosticmetadata", "x-ms-exchange-organization-safelinksversion",
+  "x-exchange-antispam-report-cfa-test", "x-microsoft-antispam-message-info", "x-exchange-antispam",
+  "x-customspam", "x-ms-exchange-organization-ruleid",
+]);
+const ENHANCED_SOURCE = "https://learn.microsoft.com/en-us/exchange/mail-flow-best-practices/use-connectors-to-configure-mail-flow/enhanced-filtering-for-connectors";
 const SUPPORTED_HEADERS = new Set<string>(
-  Object.values(HEADERS),
+  [...Object.values(HEADERS), ...EXTRA_HEADERS],
 );
 
 const SOURCE = "https://learn.microsoft.com/en-us/defender-office-365/message-headers-eop-mdo";
@@ -44,6 +59,9 @@ const codes = new Map<string, string>([
   ["SFV:SKN", "Transport rule bypass reported."],
   ["SFV:SKQ", "Quarantine release reported."],
   ["SFV:SKS", "Prior spam marking honored."],
+  ["IPV:CAL", "Reported connection allow-list bypass."],
+  ["IPV:NLI", "Reported IP absent from reputation lists."],
+  ["CAT:NONE", "No threat category reported."],
   ["CAT:SPM", "Spam category reported."],
   ["CAT:HSPM", "High confidence spam category reported."],
   ["DIR:INB", "Inbound direction reported."],
@@ -191,6 +209,19 @@ export function analyzeExchange(
         `Header ${header.index}: potentially incomplete Exchange evidence.`,
       );
 
+      continue;
+    }
+
+    if (EXTRA_HEADERS.has(header.normalizedName)) {
+      const entry = makeEntry(header, null, header.rawValue, false);
+      if (header.unfoldedValue.trim() && header.normalizedName === "x-ms-exchange-skiplistedinternetsender") {
+        entry.interpretation = { status: "documented", source: ENHANCED_SOURCE,
+          meaning: "Reported enhanced filtering source information for reporting; source identity is not verified." };
+      } else if (header.unfoldedValue.trim() && header.normalizedName === "x-ms-exchange-externaloriginalinternetsender") {
+        entry.interpretation = { status: "documented", source: ENHANCED_SOURCE,
+          meaning: "Reported original source information after enhanced filtering; source identity is not verified." };
+      }
+      add(entry);
       continue;
     }
 
