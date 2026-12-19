@@ -171,3 +171,40 @@ describe("Phase 4A conservative Microsoft coverage", () => {
     expect(r.entries[0]?.interpretation.status).toBe("unknown");
   });
 });
+
+
+describe("Phase 4A increment 2", () => {
+  it("interprets documented CAT categories", () => {
+    for (const code of ["AMP", "BIMP", "BULK", "DIMP", "FTBP", "GIMP", "HPHSH", "HPHISH", "INTOS", "MALW", "OSPM", "PHSH", "SAP", "SPOOF", "UIMP"]) {
+      expect(run(`X-Forefront-Antispam-Report: CAT:${code};`).entries[0]?.interpretation.status).toBe("documented");
+    }
+  });
+  it("interprets safety indicators without elevating trust", () => {
+    for (const code of ["9.19", "9.20", "9.25"]) {
+      const r = run(`X-Forefront-Antispam-Report: SFTY:${code};`);
+      expect(r.entries[0]?.interpretation.status).toBe("documented");
+      expect(r.trust.level).toBe("indeterminate");
+    }
+  });
+  it("preserves unknown and duplicate safety codes", () => {
+    expect(run("X-Forefront-Antispam-Report: SFTY:9.99;").entries[0]?.interpretation.status).toBe("unknown");
+    expect(run("X-Forefront-Antispam-Report: SFTY:9.25;SFTY:9.19;").entries.every(e => e.interpretation.status === "unknown")).toBe(true);
+  });
+  it("recognizes the documented first contact request", () => {
+    expect(run("X-MS-Exchange-EnableFirstContactSafetyTip: Enable").entries[0]?.interpretation.status).toBe("documented");
+    expect(run("X-MS-Exchange-EnableFirstContactSafetyTip: other").entries[0]?.interpretation.status).toBe("unknown");
+  });
+  it("recognizes tenant identifier syntax without verifying ownership", () => {
+    const r = run("X-MS-Exchange-CrossTenant-Id: 12345678-1234-1234-1234-123456789abc");
+    expect(r.entries[0]?.key).toBe("TENANTID");
+    expect(r.entries[0]?.interpretation.status).toBe("unknown");
+    expect(run("X-MS-Exchange-CrossTenant-Id: invalid").entries[0]?.key).toBeNull();
+  });
+  it("recognizes observed latency syntax without verifying timing", () => {
+    expect(run("X-MS-Exchange-Transport-EndToEndLatency: 00:00:04.7429130").entries[0]?.key).toBe("ENDTOENDLATENCY");
+    expect(run("X-MS-Exchange-Transport-EndToEndLatency: 00:99:04").entries[0]?.key).toBeNull();
+  });
+  it("does not interpret safety or category codes in untrusted headers", () => {
+    expect(run("X-Forefront-Antispam-Report-Untrusted: CAT:PHSH;SFTY:9.25;").entries.every(e => e.interpretation.status === "unknown")).toBe(true);
+  });
+});

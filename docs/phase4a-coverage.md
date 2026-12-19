@@ -9,3 +9,10 @@ Sources reviewed:
 - https://learn.microsoft.com/en-us/defender-office-365/step-by-step-guides/how-to-handle-false-positives-in-microsoft-defender-for-office-365 — RuleID and CAT NONE.
 
 Remaining: validate candidate names and value grammars with official documentation or sanitized fixtures; expand CAT/SFTY mappings after reviewing complete tables; test full pipeline and resource contention; no new risk rules in this increment. Six synthetic tests added; expected total 273, not verified here.
+
+## Increment 2
+- Microsoft Learn message-headers-eop-mdo documents the additional CAT categories and SFTY 9.19/9.20/9.25. CAT denotes a policy category, not an independently verified threat.
+- https://learn.microsoft.com/en-us/defender-office-365/anti-phishing-policies-about documents X-MS-Exchange-EnableFirstContactSafetyTip: Enable. This is a reported request, not verified display.
+- Tenant UUID and latency syntax are recognized based on supplied samples; no semantic verification or numeric latency calculation. Malformed values remain opaque.
+- CAT:NONE fixture expectation carries forward the user-verified Increment 1 correction; current Microsoft CAT table does not list NONE, so its existing documentation status needs separate review.
+- Mailbox delivery, ATP properties and Focused Inbox remain opaque pending authoritative value documentation. No schema or risk changes.

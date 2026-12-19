@@ -39,6 +39,7 @@ const EXTRA_HEADERS = new Set([
   "x-ms-office365-filtering-correlation-id", "x-ms-traffictypediagnostic",
   "x-ms-exchange-organization-spamdiagnosticmetadata", "x-ms-exchange-organization-safelinksversion",
   "x-exchange-antispam-report-cfa-test", "x-microsoft-antispam-message-info", "x-exchange-antispam",
+  "x-ms-exchange-enablefirstcontactsafetytip",
   "x-customspam", "x-ms-exchange-organization-ruleid",
 ]);
 const ENHANCED_SOURCE = "https://learn.microsoft.com/en-us/exchange/mail-flow-best-practices/use-connectors-to-configure-mail-flow/enhanced-filtering-for-connectors";
@@ -62,6 +63,24 @@ const codes = new Map<string, string>([
   ["IPV:CAL", "Reported connection allow-list bypass."],
   ["IPV:NLI", "Reported IP absent from reputation lists."],
   ["CAT:NONE", "No threat category reported."],
+  ["CAT:AMP", "Reported threat policy category: anti-malware."],
+  ["CAT:BIMP", "Reported threat policy category: brand impersonation."],
+  ["CAT:BULK", "Reported threat policy category: bulk mail."],
+  ["CAT:DIMP", "Reported threat policy category: domain impersonation."],
+  ["CAT:FTBP", "Reported threat policy category: common attachment filtering."],
+  ["CAT:GIMP", "Reported threat policy category: mailbox intelligence impersonation."],
+  ["CAT:HPHSH", "Reported threat policy category: high confidence phishing."],
+  ["CAT:HPHISH", "Reported threat policy category: high confidence phishing."],
+  ["CAT:INTOS", "Reported threat policy category: intra-organization phishing."],
+  ["CAT:MALW", "Reported threat policy category: malware."],
+  ["CAT:OSPM", "Reported threat policy category: outbound spam."],
+  ["CAT:PHSH", "Reported threat policy category: phishing."],
+  ["CAT:SAP", "Reported threat policy category: Safe Attachments."],
+  ["CAT:SPOOF", "Reported threat policy category: spoofing."],
+  ["CAT:UIMP", "Reported threat policy category: user impersonation."],
+  ["SFTY:9.19", "Reported domain impersonation safety indicator."],
+  ["SFTY:9.20", "Reported user impersonation safety indicator."],
+  ["SFTY:9.25", "Reported first contact safety tip; not proof of phishing."],
   ["CAT:SPM", "Spam category reported."],
   ["CAT:HSPM", "High confidence spam category reported."],
   ["DIR:INB", "Inbound direction reported."],
@@ -93,6 +112,7 @@ function signalKind(
     case "SRV":
       return "spam";
 
+    case "SFTY":
     case "PCL":
       return "phishing";
 
@@ -220,6 +240,17 @@ export function analyzeExchange(
       } else if (header.unfoldedValue.trim() && header.normalizedName === "x-ms-exchange-externaloriginalinternetsender") {
         entry.interpretation = { status: "documented", source: ENHANCED_SOURCE,
           meaning: "Reported original source information after enhanced filtering; source identity is not verified." };
+      }
+      const value = header.unfoldedValue.trim();
+      if (header.normalizedName === "x-ms-exchange-enablefirstcontactsafetytip" && value === "Enable") {
+        entry.interpretation = { status: "documented", source: "https://learn.microsoft.com/en-us/defender-office-365/anti-phishing-policies-about", meaning: "Reported request to enable first contact safety tip; display is not verified." };
+      }
+      // Recognize observed formats only; do not infer tenant ownership or measured latency.
+      if (header.normalizedName === "x-ms-exchange-crosstenant-id" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)) {
+        entry.key = "TENANTID";
+      }
+      if (header.normalizedName === "x-ms-exchange-transport-endtoendlatency" && /^\d{2}:[0-5]\d:[0-5]\d(?:\.\d{1,7})?$/.test(value)) {
+        entry.key = "ENDTOENDLATENCY";
       }
       add(entry);
       continue;
