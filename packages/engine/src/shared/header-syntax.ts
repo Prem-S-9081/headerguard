@@ -5,7 +5,7 @@ export const bounded = (s: string | undefined, max: number = LIMITS.MAX_FIELD_CH
   s !== undefined && s.length > 0 && s.length <= max ? s : null;
 
 export function evidence(h: RawHeader): EvidenceRef {
-  return { headerIndex: h.index, headerName: h.name, rawValue: h.rawValue, note: null };
+  return { headerIndex: h.index, headerName: h.name, note: null };
 }
 
 export function unknownTrust(): TrustAssessment & {

@@ -21,7 +21,6 @@ function finding(
       {
         headerIndex: 0,
         headerName: "Authentication-Results",
-        rawValue: "mx.example; spf=fail",
         note: null,
       },
     ],

@@ -13,7 +13,7 @@ describe("routing", () => {
     expect(r.routing.map(h => h.encryption)).toEqual(["unknown", "tls-reported"]);
     expect(r.routing[1]?.delayMs).toBe(-3600000);
     expect(r.routing[1]?.issues.join(" ")).toContain("clock skew");
-    expect(r.routing[0]?.evidence.rawValue).toBe(r.parsed.headers[2]?.rawValue);
+    expect(r.routing[0]?.evidence.headerName).toBe(r.parsed.headers[2]?.name);
   });
   it("handles missing dates and malformed trace", () => {
     const r = run(["Received: broken ("]);

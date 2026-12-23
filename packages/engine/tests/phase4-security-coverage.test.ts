@@ -10,7 +10,7 @@ import * as parser from "../src/parser/parse";
 import { raw, eml, SAMPLE_HEADERS } from "./helpers";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
-const evidence = { headerIndex: 0, headerName: "X-Test", rawValue: "test", note: null };
+const evidence = { headerIndex: 0, headerName: "X-Test", note: null };
 const trust = { level: "indeterminate", basis: "Reported only" };
 const vendor = { vendor: "unknown", evidence, trust, status: "parsed", fields: {}, source: null };
 const metadata = { category: "mime", evidence, trust, status: "opaque", value: null };

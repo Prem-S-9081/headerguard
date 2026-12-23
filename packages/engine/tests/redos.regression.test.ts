@@ -62,11 +62,11 @@ describe("parser security semantic compatibility", () => {
     const hop = r.routing[0]!;
     expect(hop).toMatchObject({ claimedFromHost: null, byHost: null, ipAddress: null, protocol: null, timestamp: null, encryption: "unknown" });
     expect(hop.issues).toContain("Malformed or incomplete Received trace.");
-    expect(hop.evidence.rawValue).toBe(r.parsed.headers[hop.headerIndex]?.rawValue);
+    expect(hop.evidence.headerName).toBe(r.parsed.headers[hop.headerIndex]?.name);
   });
   it("preserves valid routing fields and evidence", () => {
     const r = report("Received: from sender.example ([192.0.2.1]) by mx.example with ESMTPS; Mon, 1 Jan 2024 10:00:00 +0000\n");
     expect(r.routing[0]).toMatchObject({ claimedFromHost: "sender.example", byHost: "mx.example", ipAddress: "192.0.2.1", protocol: "ESMTPS", encryption: "tls-reported", timestamp: { iso: "2024-01-01T10:00:00+00:00" } });
-    for (const f of r.findings) for (const e of f.evidence) expect(e.rawValue).toBe(r.parsed.headers[e.headerIndex]?.rawValue);
+    for (const f of r.findings) for (const e of f.evidence) expect(e.headerName).toBe(r.parsed.headers[e.headerIndex]?.name);
   });
 });

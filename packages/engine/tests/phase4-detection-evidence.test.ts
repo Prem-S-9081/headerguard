@@ -9,7 +9,7 @@ it("rejects mismatched detection evidence and unrelated diagnostic references", 
   expect(auth.findings).toHaveLength(1);
   const input = { parsed: parsed.value, routing: [], exchange: analyzeExchange(parsed.value), identity: analyzeIdentity(parsed.value), authentication: auth.findings };
   expect(detectFindings(input).some(f => f.ruleId === "DET-001")).toBe(true);
-  const invalid = auth.findings.map(f => ({ ...f, evidence: f.evidence.map(e => ({ ...e, rawValue: "mismatched" })) }));
+  const invalid = auth.findings.map(f => ({ ...f, evidence: f.evidence.map(e => ({ ...e, headerName: "mismatched" })) }));
   const findings = detectFindings({ ...input, authentication: invalid, authenticationDiagnostics: [{ headerIndex: 0, kind: "malformed-or-incomplete" }, { headerIndex: 999, kind: "malformed-or-incomplete" }] });
   expect(findings.some(f => f.ruleId === "DET-001" || f.ruleId === "DET-005")).toBe(false);
 });

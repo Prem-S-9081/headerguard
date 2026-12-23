@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AuthenticationFindingSchema, EmailInputSchema, InterpretationSchema, LIMITS, RiskAssessmentSchema, SecurityFindingSchema } from "../src";
 
-const evidence = { headerIndex: 0, headerName: "Authentication-Results", rawValue: "spf=softfail", note: null };
+const evidence = { headerIndex: 0, headerName: "Authentication-Results", note: null };
 const auth = {
   mechanism: "spf", reportedResult: "softfail", rawResult: "softfail",
   reportedBy: { authservId: "mx.example.net", sourceHeader: "authentication-results", headerIndex: 0 },

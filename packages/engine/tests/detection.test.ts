@@ -179,7 +179,7 @@ describe("Detection engine", () => {
 
         expect(header).toBeDefined();
         expect(ref.headerName).toBe(header?.name);
-        expect(ref.rawValue).toBe(header?.rawValue);
+        expect(ref.headerName).toBe(header?.name);
       }
     }
   });

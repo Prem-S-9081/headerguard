@@ -53,8 +53,7 @@ export function detectFindings(
 
       if (
         header &&
-        header.name === ref.headerName &&
-        header.rawValue === ref.rawValue
+        header.name === ref.headerName
       ) {
         refs.set(
           ref.headerIndex,

@@ -17,7 +17,7 @@ describe("authentication", () => {
       expect(f.independentlyVerified).toBe(false);
       expect(f.provenance).toBe("reported-in-header");
       expect(f.trust.level).toBe("indeterminate");
-      expect(f.evidence[0]?.rawValue).toBe(r.parsed.headers[1]?.rawValue);
+      expect(f.evidence[0]?.headerName).toBe(r.parsed.headers[1]?.name);
     }
   });
   it("does not turn signatures into verification", () => {
