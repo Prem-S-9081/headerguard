@@ -189,7 +189,8 @@ export function analyzeEmailInput(
     ]);
 
     const report: AnalysisReport = {
-      schemaVersion: "2.0",
+      schemaVersion: "2.1",
+      trustBoundary: { status: "unestablished", reason: "no-trusted-receiving-context" },
       reportId: reportMetadata.reportId,
       engineVersion: "0.0.0",
       generatedAt: reportMetadata.generatedAt,

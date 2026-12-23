@@ -27,7 +27,8 @@ function validMetadataFields(actual: Record<string, string> | undefined, expecte
 
 export const AnalysisReportSchema = z
   .object({
-    schemaVersion: z.literal("2.0"),
+    schemaVersion: z.literal("2.1"),
+    trustBoundary: z.object({ status: z.literal("unestablished"), reason: z.literal("no-trusted-receiving-context") }).strict(),
     reportId: z.string().regex(/^hg-[a-z0-9]{16,32}$/),
     engineVersion: untrustedText(32),
     generatedAt: z.string().datetime({ offset: true }),

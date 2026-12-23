@@ -16,7 +16,7 @@ it("normalizes repeated authentication evidence without losing raw text", () => 
   const result = analyzeEmailInput(raw("From: a@example.com\n" + line));
   if (!result.ok) throw new Error(result.error.code);
   const report = result.value;
-  expect(report.schemaVersion).toBe("2.0");
+  expect(report.schemaVersion).toBe("2.1");
   expect(report.authentication).toHaveLength(200);
   for (const f of report.authentication) {
     expect(f.evidence[0]).toEqual({ headerIndex: 1, headerName: "Authentication-Results", note: null });
