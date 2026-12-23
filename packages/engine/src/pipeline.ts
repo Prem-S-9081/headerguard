@@ -1,3 +1,4 @@
+import { fitsReportBudget } from "./report-budget";
 import { LIMITS } from "./limits";
 import { validateInput } from "./input/handler";
 import { fail, type Result } from "./input/types";
@@ -131,6 +132,8 @@ export function analyzeEmailInput(
       return fail("INTERNAL_ERROR");
     }
 
+    if (!fitsReportBudget(parsed)) return fail("REPORT_TOO_LARGE");
+
     const routing = analyzeRouting(parsed);
     const auth = analyzeAuthentication(parsed);
 
@@ -186,7 +189,8 @@ export function analyzeEmailInput(
     ]);
 
     const report: AnalysisReport = {
-      schemaVersion: "1.0",
+      schemaVersion: "2.1",
+      trustBoundary: { status: "unestablished", reason: "no-trusted-receiving-context" },
       reportId: reportMetadata.reportId,
       engineVersion: "0.0.0",
       generatedAt: reportMetadata.generatedAt,
@@ -207,6 +211,8 @@ export function analyzeEmailInput(
       independentChecksPerformed: [],
       limitations,
     };
+
+    if (!fitsReportBudget(report)) return fail("REPORT_TOO_LARGE");
 
     const checked =
       AnalysisReportSchema.safeParse(report);

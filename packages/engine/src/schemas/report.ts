@@ -1,3 +1,4 @@
+import { fitsReportBudget } from "../report-budget";
 import { lowerAscii, trimWsp, unfold } from "../parser/text";
 import { assessRisk } from "../risk/assessor";
 import { metadataCategory, metadataOpaque } from "../metadata";
@@ -26,7 +27,8 @@ function validMetadataFields(actual: Record<string, string> | undefined, expecte
 
 export const AnalysisReportSchema = z
   .object({
-    schemaVersion: z.literal("1.0"),
+    schemaVersion: z.literal("2.1"),
+    trustBoundary: z.object({ status: z.literal("unestablished"), reason: z.literal("no-trusted-receiving-context") }).strict(),
     reportId: z.string().regex(/^hg-[a-z0-9]{16,32}$/),
     engineVersion: untrustedText(32),
     generatedAt: z.string().datetime({ offset: true }),
@@ -44,6 +46,10 @@ export const AnalysisReportSchema = z
   })
   .strict()
   .superRefine((report, ctx) => {
+    if (!fitsReportBudget(report)) {
+      ctx.addIssue({ code: "custom", message: "Report exceeds serialized byte budget." });
+      return;
+    }
     const headers = new Map(report.parsed.headers.map(h => [h.index, h]));
     const expectedIndex = new Map<string, number[]>();
     report.parsed.headers.forEach((h, i) => {
@@ -64,9 +70,9 @@ export const AnalysisReportSchema = z
       ctx.addIssue({ code: "custom", path: ["parsed", "headerIndexByName"], message: "Header lookup does not match parsed evidence." });
     }
     // Offline reports cannot establish a trusted receiving boundary.
-    const matchesEvidence = (ref: { headerIndex: number; headerName: string; rawValue: string }): boolean => {
+    const matchesEvidence = (ref: { headerIndex: number; headerName: string }): boolean => {
       const h = headers.get(ref.headerIndex);
-      return !!h && h.name === ref.headerName && h.rawValue === ref.rawValue;
+      return !!h && h.name === ref.headerName;
     };
     report.authentication.forEach((finding, i) => {
       const reporter = finding.reportedBy;
@@ -79,7 +85,7 @@ export const AnalysisReportSchema = z
     const routingSeen = new Set<number>();
     report.routing.forEach((hop, i) => {
       if (hop.trust.level !== "indeterminate" || hop.hopIndex !== i || routingSeen.has(hop.headerIndex) ||
-          hop.headerIndex !== hop.evidence.headerIndex || hop.rawValue !== hop.evidence.rawValue ||
+          hop.headerIndex !== hop.evidence.headerIndex || hop.rawValue !== headers.get(hop.headerIndex)?.rawValue ||
           !matchesEvidence(hop.evidence) || headers.get(hop.headerIndex)?.normalizedName !== "received") {
         ctx.addIssue({ code: "custom", path: ["routing", i], message: "Invalid routing evidence or trust." });
       }
@@ -92,7 +98,7 @@ export const AnalysisReportSchema = z
       const seen = new Set<number>();
       finding.evidence.forEach((ref, j) => {
         const h = headers.get(ref.headerIndex);
-        if (!h || h.name !== ref.headerName || h.rawValue !== ref.rawValue || seen.has(ref.headerIndex)) {
+        if (!h || h.name !== ref.headerName || seen.has(ref.headerIndex)) {
           ctx.addIssue({ code: "custom", path: ["findings", i, "evidence", j], message: "Invalid or repeated finding evidence." });
         }
         seen.add(ref.headerIndex);
@@ -119,7 +125,7 @@ export const AnalysisReportSchema = z
     const metadataSeen = new Set<number>();
     report.metadata?.observations.forEach((o, i) => {
       const h = headers.get(o.evidence.headerIndex);
-      if (!h || h.name !== o.evidence.headerName || h.rawValue !== o.evidence.rawValue || metadataSeen.has(o.evidence.headerIndex) || metadataCategory(h.normalizedName) !== o.category || (o.status === "reported" && metadataOpaque(report.parsed, h)) || !validMetadataFields(o.fields, o.status === "reported" ? metadataFields(h.normalizedName, h.unfoldedValue.trim()) : {}) || (o.status === "reported" && o.value !== h.unfoldedValue.trim())) {
+      if (!h || h.name !== o.evidence.headerName || metadataSeen.has(o.evidence.headerIndex) || metadataCategory(h.normalizedName) !== o.category || (o.status === "reported" && metadataOpaque(report.parsed, h)) || !validMetadataFields(o.fields, o.status === "reported" ? metadataFields(h.normalizedName, h.unfoldedValue.trim()) : {}) || (o.status === "reported" && o.value !== h.unfoldedValue.trim())) {
         ctx.addIssue({ code: "custom", path: ["metadata", "observations", i], message: "Invalid or repeated metadata evidence." });
       }
       metadataSeen.add(o.evidence.headerIndex);
@@ -127,7 +133,7 @@ export const AnalysisReportSchema = z
     const seen = new Set<number>();
     report.vendors?.observations.forEach((o, i) => {
       const h = headers.get(o.evidence.headerIndex);
-      if (!h || h.name !== o.evidence.headerName || h.rawValue !== o.evidence.rawValue || seen.has(o.evidence.headerIndex)) {
+      if (!h || h.name !== o.evidence.headerName || seen.has(o.evidence.headerIndex)) {
         ctx.addIssue({ code: "custom", path: ["vendors", "observations", i, "evidence"], message: "Invalid or repeated vendor evidence reference." });
       }
       seen.add(o.evidence.headerIndex);

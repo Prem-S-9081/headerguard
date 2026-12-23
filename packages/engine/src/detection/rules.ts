@@ -53,8 +53,7 @@ export function detectFindings(
 
       if (
         header &&
-        header.name === ref.headerName &&
-        header.rawValue === ref.rawValue
+        header.name === ref.headerName
       ) {
         refs.set(
           ref.headerIndex,
@@ -587,7 +586,7 @@ export function detectFindings(
   });
   if (threatRefs.length) add({ ruleId: "DET-025", category: "exchange", title: "Reported Exchange threat policy category",
     description: "A recognized Exchange category reports phishing, impersonation, spoofing or malware-related policy classification.",
-    severity: "informational", confidence: "low", evidence: threatRefs,
+    severity: "low", confidence: "low", evidence: threatRefs,
     limitations: "Reported policy categories are not independently verified threat verdicts. Other categories do not establish absence of phishing or malware.",
     recommendedAction: "Compare trusted gateway records.", correlationGroup: "exchange" });
   // DET-026: compare SPF assertions only for the same reported service and envelope domain.
@@ -641,6 +640,25 @@ export function detectFindings(
     description: "Recognized virus and attachment malware scan assertions differ.", severity: "informational", confidence: "low",
     evidence: virusConflict.map(o => o.evidence), limitations: "Scan scope, attachments, policies and processing stages may differ; this is not proof of a contradiction or malware.",
     recommendedAction: "Compare trusted gateway records without opening attachments.", correlationGroup: "exchange" });
+  // DET-029: surface IDN representations without claiming a confusable match.
+  const idnRefs = new Map<number, EvidenceRef>();
+  for (const address of [...input.parsed.from, ...input.parsed.replyTo, ...input.parsed.returnPath]) {
+    const header = headers.get(address.sourceHeaderIndex);
+    const host = address.domain;
+    if (!header || !host || !address.address || address.address.length >= LIMITS.MAX_FIELD_CHARS ||
+        host.length > 253 || incompleteHeader(input.parsed, header) ||
+        !["from", "reply-to", "return-path"].includes(header.normalizedName) ||
+        !host.split(".").every(label => /^[\p{L}\p{M}\p{N}-]+$/u.test(label))) continue;
+    if (/[^\x00-\x7f]/u.test(host) || host.split(".").some(label => /^xn--[a-z0-9-]+$/i.test(label))) {
+      idnRefs.set(header.index, evidence(header));
+      if (idnRefs.size >= LIMITS.MAX_EVIDENCE_PER_FINDING) break;
+    }
+  }
+  if (idnRefs.size) add({ ruleId: "DET-029", category: "identity", title: "Internationalized mailbox domain representation",
+    description: "A reported sender or reply domain contains Unicode or an IDN A-label prefix.",
+    severity: "informational", confidence: "high", evidence: [...idnRefs.values()],
+    limitations: "Internationalized domains can be legitimate. No IDNA validity, confusable matching, ownership or impersonation is established.",
+    recommendedAction: "Inspect the actual mailbox domain and verify the intended sender independently.", correlationGroup: "sender-identity" });
   if (findings.length <= LIMITS.MAX_FINDINGS) return findings;
   return findings.sort((a, b) => rank[b.severity] - rank[a.severity])
     .slice(0, LIMITS.MAX_FINDINGS).map((f, i) => ({ ...f, id: `F-${String(i + 1).padStart(3, "0")}` }));

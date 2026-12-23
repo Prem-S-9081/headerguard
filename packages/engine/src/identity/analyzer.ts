@@ -200,7 +200,7 @@ export function analyzeIdentity(
       const header = email.headers.find(h => h.index === assertion.reportedBy?.headerIndex);
       if (!header || header.normalizedName !== "authentication-results" || seen.has(header.index) || incompleteHeader(email, header) ||
           !assertion.evidence.some(ref => ref.headerIndex === header.index &&
-            ref.headerName === header.name && ref.rawValue === header.rawValue)) continue;
+            ref.headerName === header.name)) continue;
       const candidate = assertion.mechanism === "spf" ? assertion.identities.mailFromDomain :
         assertion.mechanism === "dkim" ? assertion.identities.signingDomain :
         assertion.mechanism === "dmarc" ? assertion.identities.headerFromDomain : null;

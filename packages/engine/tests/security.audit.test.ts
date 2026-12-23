@@ -45,10 +45,11 @@ it.each([
   ["cv=\"pass\"", "unrecognized"], ["cv=unknown", "unrecognized"],
   ["cv=" + "x".repeat(LIMITS.MAX_FIELD_CHARS + 1), "unrecognized"],
 ] as const)("classifies ARC-Seal verdict %s", (tag, expected) => {
-  const f = run(`ARC-Seal: i=1; ${tag}`).authentication[0];
+  const report = run(`ARC-Seal: i=1; ${tag}`);
+  const f = report.authentication[0];
   expect(f?.reportedResult).toBe(expected);
   expect(f?.independentlyVerified).toBe(false);
-  expect(f?.evidence[0]?.rawValue).toContain(tag);
+  expect(report.parsed.headers[f?.evidence[0]?.headerIndex ?? -1]?.rawValue).toContain(tag);
 });
 it("classifies ARC verdict beyond the property cap", () => {
   const tags = Array.from({length: LIMITS.MAX_AUTH_PROPERTIES}, (_, i) => `x${i}=a`).join("; ");

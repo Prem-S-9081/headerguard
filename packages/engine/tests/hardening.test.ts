@@ -39,7 +39,7 @@ describe("Final audit regressions", () => {
       ...Array.from({length: 55}, () => "X-MS-Exchange-Organization-SCL: 1"), "X-MS-Exchange-Organization-SCL: 9");
     for (const rule of ["DET-003", "DET-006"]) {
       const finding = report.findings.find(f => f.ruleId === rule);
-      expect(new Set(finding?.evidence.map(e => e.rawValue)).size).toBe(2);
+      expect(new Set(finding?.evidence.map(e => report.parsed.headers[e.headerIndex]?.rawValue)).size).toBe(2);
     }
   });
   it("AUD-002 prioritizes significant findings over informational floods", () => {

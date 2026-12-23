@@ -1,4 +1,5 @@
 export const LIMITS = {
+  MAX_REPORT_BYTES: 2 * 1024 * 1024,
   MAX_HEADER_TEXT_CHARS: 262_144,
   MAX_EML_BYTES: 5 * 1024 * 1024,
   /** Header block of an .eml, in bytes (4x the char limit: worst-case UTF-8). Body is never decoded. */

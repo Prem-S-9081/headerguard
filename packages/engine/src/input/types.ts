@@ -11,6 +11,7 @@ export type InputErrorCode =
   | "NULL_BYTE"
   | "NOT_RFC822"
   | "ENVIRONMENT_UNSUPPORTED"
+  | "REPORT_TOO_LARGE"
   | "INTERNAL_ERROR";
 
 /** Safe to show to a user: static message, never echoes input, never carries a stack. */
@@ -32,6 +33,7 @@ export const ERROR_MESSAGES: Readonly<Record<InputErrorCode, string>> = {
   NULL_BYTE: "The header section contains null bytes, which are not valid in email headers.",
   NOT_RFC822: "The input does not look like email headers (expected lines such as 'From: ...').",
   ENVIRONMENT_UNSUPPORTED: "This environment does not provide the text decoding support HeaderGuard needs.",
+  REPORT_TOO_LARGE: "The analysis report exceeds the supported size. No partial report was returned.",
   INTERNAL_ERROR: "The message could not be analyzed safely.",
 };
 

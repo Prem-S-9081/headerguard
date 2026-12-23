@@ -4,11 +4,10 @@ import { raw, SAMPLE_HEADERS } from "./helpers";
 it("validates outputs and exact evidence", () => {
   const r = analyzeEmailInput(raw(SAMPLE_HEADERS));
   if (!r.ok) throw new Error(r.error.code);
-  const check = (e: {headerIndex: number; headerName: string; rawValue: string}) => {
+  const check = (e: {headerIndex: number; headerName: string}) => {
     const h = r.value.parsed.headers.find(h => h.index === e.headerIndex);
     expect(h).toBeDefined();
     expect(e.headerName).toBe(h?.name);
-    expect(e.rawValue).toBe(h?.rawValue);
   };
   expect(r.value.routing.length).toBeGreaterThan(0);
   expect(r.value.authentication.length).toBeGreaterThan(0);

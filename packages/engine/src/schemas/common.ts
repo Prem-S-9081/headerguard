@@ -10,11 +10,11 @@ export type Severity = z.infer<typeof SeveritySchema>;
 export const ConfidenceSchema = z.enum(["high", "medium", "low"]);
 export type Confidence = z.infer<typeof ConfidenceSchema>;
 
+/** Canonical reference into parsed.headers; raw text is resolved from that header. */
 export const EvidenceRefSchema = z
   .object({
     headerIndex: z.number().int().nonnegative(),
     headerName: untrustedText(LIMITS.MAX_HEADER_NAME_CHARS),
-    rawValue: untrustedText(LIMITS.MAX_HEADER_VALUE_CHARS),
     note: untrustedText(500).nullable(),
   })
   .strict();

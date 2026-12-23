@@ -5,7 +5,8 @@ import { extractIp } from "./ip-address";
 
 export function parseReceived(h: RawHeader, hopIndex: number, incomplete = false): RoutingHop {
   const { parts, malformed } = scan(h.unfoldedValue);
-  const trace = parts[0] ?? "";
+  // A malformed scan is never valid evidence; tokenizing it is also quadratic on unterminated quotes.
+  const trace = malformed ? "" : (parts[0] ?? "");
   const issues: string[] = [];
   const tokens = trace.match(/"(?:\\.|[^"\\])*"|\[[^\]]*\]|[^\s"\[\]]+/g) ?? [];
   const clauses = new Map<string, string>();
@@ -27,7 +28,7 @@ export function parseReceived(h: RawHeader, hopIndex: number, incomplete = false
   const p = clauses.get("with");
   const protocol = valid && p && /^[a-z0-9-]+$/i.test(p) ? bounded(p, 64) : null;
   // Only accept address literals in the initial from clause, including its comments.
-  const prefix = /^\s*from\s+(?:[a-z0-9.-]+|\[[^\]]+\])(?:\s*\([^()"\r\n]*\))*/i.exec(h.unfoldedValue)?.[0];
+  const prefix = valid && from ? /^\s*from\s+(?:[a-z0-9.-]+|\[[^\]]+\])(?:\s*\([^()"\r\n]*\))*/i.exec(h.unfoldedValue)?.[0] : undefined;
   const ip = valid && from && prefix ? extractIp(prefix) : null;
   if (incomplete) issues.push("Potentially truncated Received evidence; fields suppressed.");
   const rawDate = valid && parts.length === 2 ? bounded(parts[1]) : null;
