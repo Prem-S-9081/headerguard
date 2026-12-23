@@ -467,7 +467,9 @@ describe("reported Exchange threat categories", () => {
     const report = run("X-Forefront-Antispam-Report: CAT:PHSH;");
     const finding = report.findings.find(f => f.ruleId === "DET-025");
     expect(finding?.evidence.map(e => e.headerIndex)).toEqual([0]);
-    expect(finding?.severity).toBe("informational");
+    expect(finding?.severity).toBe("low");
+    expect(finding?.confidence).toBe("low");
+    expect(report.risk.classification).toBe("low");
   });
   it("does not interpret unknown, nonspam or untrusted namespace categories", () => {
     const report = run("X-Forefront-Antispam-Report: CAT:NONE;", "X-Forefront-Antispam-Report: CAT:UNKNOWN;", "X-Forefront-Antispam-Report-Untrusted: CAT:PHSH;");
@@ -491,10 +493,10 @@ describe("reported Exchange threat categories", () => {
     expect(new Set(finding!.evidence.map(e => e.headerIndex)).size).toBe(finding!.evidence.length);
     expect(AnalysisReportSchema.safeParse(report).success).toBe(true);
   });
-  it("does not escalate repeated informational threat assertions", () => {
+  it("does not escalate repeated low-severity threat assertions", () => {
     const report = run(...Array.from({length: 20}, () => "X-Forefront-Antispam-Report: CAT:PHSH;"));
-    expect(report.risk.classification).toBe("informational");
-    expect(report.risk.contributingFindingIds).toEqual([]);
+    expect(report.risk.classification).toBe("low");
+    expect(report.risk.contributingFindingIds).toHaveLength(1);
   });
   it("does not treat a negative spam or virus scan as a negative phishing verdict", () => {
     const report = run("X-Forefront-Antispam-Report: CAT:PHSH;", "X-SES-Spam-Verdict: PASS", "X-SES-Virus-Verdict: PASS");
