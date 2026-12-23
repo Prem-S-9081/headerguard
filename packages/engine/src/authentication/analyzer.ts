@@ -15,9 +15,14 @@ function result(raw: string | null, mechanism: Finding["mechanism"], source: str
   };
   return r.success && (source === "arc-seal" ? allowed.arc : allowed[mechanism]).includes(r.data) ? r.data : "unrecognized";
 }
+// Preserve the old dot-capture semantics without retrying trailing whitespace.
+function tagValue(value: string | undefined): string | undefined {
+  const trimmed = value?.trimEnd();
+  return trimmed !== undefined && !/[\r\n\u2028\u2029]/.test(trimmed) ? trimmed : undefined;
+}
 function properties(text: string, tags: boolean, warn: () => void): Record<string, string> {
   const out: Record<string, string> = Object.create(null) as Record<string, string>;
-  const re = /^\s*([a-z][a-z0-9_.-]*)\s*=\s*(.*?)\s*$/i;
+  const re = /^\s*([a-z][a-z0-9_.-]*)\s*=\s*([\s\S]*)$/i; // value trimmed below: a lazy "(.*?)\s*$" is quadratic on long whitespace runs
   // Tokenize quoted values as a unit, including unknown tokens, to avoid parsing
   // a property embedded inside an unrelated quoted string.
   const tokens: string[] = [];
@@ -39,12 +44,12 @@ function properties(text: string, tags: boolean, warn: () => void): Record<strin
     joined.push(t);
   }
   const matches = (tags ? scan(text).parts : joined).flatMap(p => {
-    const m = re.exec(p); return m ? [m] : [];
+    const m = re.exec(p); return m && tagValue(m[2]) !== undefined ? [m] : [];
   });
   const seen = new Set<string>();
   for (const m of matches) {
     const k = bounded(m[1]);
-    const v = bounded(m[2]);
+    const v = bounded(tagValue(m[2]));
     if (!k) { warn(); continue; }
     const key = k.toLowerCase();
     if (seen.has(key)) { delete out[key]; warn(); continue; }
@@ -59,8 +64,8 @@ function arcSealVerdict(parts: string[]): { raw: string | null; invalid: boolean
   const tags = parts.filter(part => /^cv(?:\s|=|$)/i.test(part));
   if (tags.length === 0) return { raw: null, invalid: false };
   if (tags.length !== 1) return { raw: null, invalid: true };
-  const match = /^cv\s*=\s*(.*?)\s*$/i.exec(tags[0] ?? "");
-  const raw = bounded(match?.[1]);
+  const match = /^cv\s*=\s*([\s\S]*)$/i.exec(tags[0] ?? "");
+  const raw = bounded(tagValue(match?.[1]));
   return { raw, invalid: raw === null };
 }
 function instance(s: string | undefined): number | null {
