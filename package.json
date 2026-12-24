@@ -2,7 +2,7 @@
   "name": "headerguard",
   "private": true,
   "packageManager": "pnpm@9.15.4",
-  "engines": { "node": ">=20.11" },
+  "engines": {"node": "^20.19.0 || ^22.13.0 || >=24"},
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",

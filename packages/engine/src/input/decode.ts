@@ -14,11 +14,36 @@ export function decodeHeaderBytes(bytes: Uint8Array): DecodeResult {
     const text = new Ctor("utf-8", { fatal: true }).decode(bytes);
     return { ok: true, text: text.charCodeAt(0) === 0xfeff ? text.slice(1) : text, encoding: "utf-8" };
   } catch {
-    // Invalid UTF-8: decode byte-for-byte so the original octets stay visible as evidence.
-    let out = "";
-    for (let i = 0; i < bytes.length; i += 8192) {
-      out += String.fromCharCode(...bytes.subarray(i, Math.min(i + 8192, bytes.length)));
+    // Preserve valid scalar sequences; consume only one byte on a malformed sequence.
+    // This cannot swallow a subsequent valid lead byte. Output is bounded by input length.
+    const chunks: string[] = [];
+    let chunk = "";
+    for (let i = 0; i < bytes.length;) {
+      const lead = bytes[i]!;
+      const width = lead >= 0xc2 && lead <= 0xdf ? 2
+        : lead >= 0xe0 && lead <= 0xef ? 3
+        : lead >= 0xf0 && lead <= 0xf4 ? 4 : 1;
+      let scalar = lead;
+      let valid = width > 1 && i + width <= bytes.length;
+      if (valid) {
+        scalar = lead & (0x7f >> width);
+        for (let j = 1; j < width; j++) {
+          const next = bytes[i + j]!;
+          if (next < 0x80 || next > 0xbf) { valid = false; break; }
+          scalar = (scalar << 6) | (next & 0x3f);
+        }
+        const minimum = width === 2 ? 0x80 : width === 3 ? 0x800 : 0x10000;
+        if (scalar < minimum || scalar > 0x10ffff || (scalar >= 0xd800 && scalar <= 0xdfff)) valid = false;
+      }
+      // Match the existing leading BOM handling on the strict UTF-8 path.
+      if (!(i === 0 && valid && scalar === 0xfeff)) {
+        chunk += valid ? String.fromCodePoint(scalar) : String.fromCharCode(lead);
+      }
+      i += valid ? width : 1;
+      if (chunk.length >= 8192) { chunks.push(chunk); chunk = ""; }
     }
+    chunks.push(chunk);
+    const out = chunks.join("");
     return { ok: true, text: out, encoding: "latin1-fallback" };
   }
 }

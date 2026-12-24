@@ -47,6 +47,7 @@ export interface NormalizedInput {
   /** Header block only. The message body is never decoded or retained. */
   readonly headerText: string;
   readonly sizeBytes: number;
+  /** latin1-fallback means localized fallback for malformed bytes, not whole-block Latin-1. */
   readonly encoding: "utf-8" | "latin1-fallback";
   readonly bodyIgnored: boolean;
   readonly issues: readonly ParseIssue[];

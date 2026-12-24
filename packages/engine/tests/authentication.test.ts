@@ -20,6 +20,38 @@ describe("authentication", () => {
       expect(f.evidence[0]?.headerName).toBe(r.parsed.headers[1]?.name);
     }
   });
+  it("retains reporterless verdicts without assigning trust", () => {
+    const r = run(["Authentication-Results: spf=fail smtp.mailfrom=other.example; dkim=pass header.d=example.com; dmarc=fail header.from=example.com"]);
+    expect(r.authentication.map(f => f.reportedResult)).toEqual(["fail", "pass", "fail"]);
+    for (const f of r.authentication) {
+      expect(f.reportedBy?.authservId).toBeNull();
+      expect(f.independentlyVerified).toBe(false);
+      expect(f.trust.level).toBe("indeterminate");
+    }
+    expect(r.completeness.headerAnalysis).toBe("incomplete");
+  });
+  it("does not correlate opposing verdicts without a reporter", () => {
+    const r = run(["Authentication-Results: spf=pass smtp.mailfrom=example.com; dmarc=pass header.from=example.com; dkim=pass header.d=example.com header.s=sel header.b=abc", "Authentication-Results: spf=fail smtp.mailfrom=example.com; dmarc=fail header.from=example.com; dkim=fail header.d=example.com header.s=sel header.b=abc"]);
+    expect(r.authentication).toHaveLength(6);
+    expect(r.findings.some(f => ["DET-020", "DET-026", "DET-027"].includes(f.ruleId))).toBe(false);
+  });
+  it("recognizes composite authentication without overriding standard failures", () => {
+    const r = run(["Authentication-Results: mx; spf=fail; dmarc=fail; compauth=pass reason=100"]);
+    const composite = r.authentication.find(f => f.mechanism === "compauth");
+    expect(composite?.reportedResult).toBe("pass");
+    expect(composite?.properties.reason).toBe("100");
+    expect(composite?.independentlyVerified).toBe(false);
+    expect(composite?.trust.level).toBe("indeterminate");
+    expect(composite?.alignment).toBeNull();
+    expect(r.findings.some(f => f.ruleId === "DET-001")).toBe(true);
+    expect(r.findings.some(f => f.ruleId === "DET-005")).toBe(false);
+  });
+  it("keeps composite failures separate and flags unrecognized vendor results", () => {
+    const r = run(["Authentication-Results: mx; compauth=fail reason=001; compauth=softpass; compauth=bogus"]);
+    expect(r.authentication.map(f => f.reportedResult)).toEqual(["fail", "softpass", "unrecognized"]);
+    expect(r.findings.some(f => f.ruleId === "DET-001")).toBe(false);
+    expect(r.findings.some(f => f.ruleId === "DET-005")).toBe(true);
+  });
   it("does not turn signatures into verification", () => {
     const r = run(["Received-SPF: softfail receiver=mx; envelope-from=a@example.com", "DKIM-Signature: d=example.com; s=sel", "ARC-Seal: i=2; cv=pass; d=example.com", "ARC-Message-Signature: i=1; d=example.com", "ARC-Authentication-Results: i=2; mx; dmarc=none"]);
     expect(r.authentication.map(f => f.reportedResult)).toEqual(["softfail", "not-reported", "pass", "not-reported", "none"]);

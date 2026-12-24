@@ -1,0 +1,68 @@
+rules:
+- id: HG-SG-001-network
+  languages:
+  - typescript
+  - javascript
+  severity: WARNING
+  message: 'HeaderGuard policy: review network usage; do not expose email data.'
+  pattern-either:
+  - pattern: fetch(...)
+  - pattern: window.fetch(...)
+  - pattern: globalThis.fetch(...)
+  - pattern: new XMLHttpRequest(...)
+  - pattern: new WebSocket(...)
+  - pattern: new EventSource(...)
+  - pattern: navigator.sendBeacon(...)
+- id: HG-SG-002-storage
+  languages:
+  - typescript
+  - javascript
+  severity: WARNING
+  message: 'HeaderGuard policy: review storage usage; do not expose email data.'
+  pattern-either:
+  - pattern: localStorage
+  - pattern: sessionStorage
+  - pattern: indexedDB
+  - pattern: document.cookie
+  - pattern: caches.open(...)
+- id: HG-SG-003-logging
+  languages:
+  - typescript
+  - javascript
+  severity: WARNING
+  message: 'HeaderGuard policy: review logging usage; do not expose email data.'
+  pattern-either:
+  - pattern: console.$METHOD(...)
+- id: HG-SG-004-dynamic-code
+  languages:
+  - typescript
+  - javascript
+  severity: WARNING
+  message: 'HeaderGuard policy: review dynamic-code usage; do not expose email data.'
+  pattern-either:
+  - pattern: eval(...)
+  - pattern: new Function(...)
+  - pattern: Function(...)
+- id: HG-SG-005-html
+  languages:
+  - typescript
+  - javascript
+  severity: WARNING
+  message: 'HeaderGuard policy: review html usage; do not expose email data.'
+  pattern-either:
+  - pattern: $OBJ.innerHTML = $VALUE
+  - pattern: $OBJ.outerHTML = $VALUE
+  - pattern: $OBJ.insertAdjacentHTML(...)
+  - pattern: document.write(...)
+- id: HG-SG-006-communication
+  languages:
+  - typescript
+  - javascript
+  severity: WARNING
+  message: 'HeaderGuard policy: review communication usage; do not expose email data.'
+  pattern-either:
+  - pattern: new BroadcastChannel(...)
+  - pattern: window.postMessage(...)
+  - pattern: new Worker(...)
+  - pattern: new SharedWorker(...)
+  - pattern: navigator.serviceWorker.register(...)

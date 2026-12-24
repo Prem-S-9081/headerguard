@@ -54,7 +54,8 @@ it("integrates vendor observations without changing risk", () => {
   expect(result.value.vendors?.observations[0]?.fields).toEqual({score:9});
   expect(AnalysisReportSchema.safeParse(result.value).success).toBe(true);
   const {vendors, ...legacy} = result.value;
-  expect(AnalysisReportSchema.safeParse(legacy).success).toBe(true);
+  expect(vendors).toBeDefined();
+  expect(AnalysisReportSchema.safeParse(legacy).success).toBe(false);
 });
 
 it("reports header count exhaustion", () => {

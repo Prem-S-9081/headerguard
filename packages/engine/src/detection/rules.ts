@@ -33,6 +33,7 @@ type RuleFinding = Omit<SecurityFinding, "id">;
 
 export function detectFindings(
   input: DetectionInput,
+  onLimit: () => void = () => {},
 ): SecurityFinding[] {
   const findings: SecurityFinding[] = [];
   const rank = { informational: 0, low: 1, medium: 2, high: 3, critical: 4 };
@@ -83,7 +84,7 @@ export function detectFindings(
   const failures = input.authentication.filter(
     (finding) =>
       finding.reportedResult === "fail" &&
-      finding.mechanism !== "unknown",
+      finding.mechanism !== "unknown" && finding.mechanism !== "compauth",
   );
 
   if (failures.length > 0) {
@@ -166,6 +167,13 @@ export function detectFindings(
           recommendedAction: "Review the expected sender infrastructure and trusted receiver results.",
           correlationGroup: "authentication",
         });
+        break;
+      case "multiple-from-mailboxes":
+        add({ ruleId: "DET-003", category: "identity", title: "Multiple From mailboxes",
+          description: "A From field contains multiple reported mailbox identities.",
+          severity: "informational", confidence: "high", evidence: signal.evidence,
+          limitations: "Multiple authors may be legitimate; this does not establish impersonation.",
+          recommendedAction: "Review the authors and reported Sender field.", correlationGroup: "sender-identity" });
         break;
       case "conflicting-from":
         add({
@@ -649,6 +657,7 @@ export function detectFindings(
         host.length > 253 || incompleteHeader(input.parsed, header) ||
         !["from", "reply-to", "return-path"].includes(header.normalizedName) ||
         !host.split(".").every(label => /^[\p{L}\p{M}\p{N}-]+$/u.test(label))) continue;
+    // eslint-disable-next-line no-control-regex -- ASCII boundary is intentional for IDN detection.
     if (/[^\x00-\x7f]/u.test(host) || host.split(".").some(label => /^xn--[a-z0-9-]+$/i.test(label))) {
       idnRefs.set(header.index, evidence(header));
       if (idnRefs.size >= LIMITS.MAX_EVIDENCE_PER_FINDING) break;
@@ -660,6 +669,19 @@ export function detectFindings(
     limitations: "Internationalized domains can be legitimate. No IDNA validity, confusable matching, ownership or impersonation is established.",
     recommendedAction: "Inspect the actual mailbox domain and verify the intended sender independently.", correlationGroup: "sender-identity" });
   if (findings.length <= LIMITS.MAX_FINDINGS) return findings;
-  return findings.sort((a, b) => rank[b.severity] - rank[a.severity])
-    .slice(0, LIMITS.MAX_FINDINGS).map((f, i) => ({ ...f, id: `F-${String(i + 1).padStart(3, "0")}` }));
+  onLimit();
+  // Reserve the strongest representative of every triggered rule before
+  // allocating remaining slots by severity. Stable sorting preserves ties.
+  const ordered = findings.sort((a, b) => rank[b.severity] - rank[a.severity]);
+  const representatives = new Map<string, SecurityFinding>();
+  for (const finding of ordered) {
+    if (!representatives.has(finding.ruleId)) representatives.set(finding.ruleId, finding);
+  }
+  const selected = new Set(representatives.values());
+  for (const finding of ordered) {
+    if (selected.size >= LIMITS.MAX_FINDINGS) break;
+    selected.add(finding);
+  }
+  return ordered.filter(f => selected.has(f)).slice(0, LIMITS.MAX_FINDINGS)
+    .map((f, i) => ({ ...f, id: `F-${String(i + 1).padStart(3, "0")}` }));
 }

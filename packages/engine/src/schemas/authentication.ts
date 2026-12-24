@@ -2,9 +2,9 @@ import { z } from "zod";
 import { EvidenceRefSchema, TrustAssessmentSchema, untrustedText } from "./common";
 import { LIMITS } from "../limits";
 
-export const AuthMechanismSchema = z.enum(["spf", "dkim", "dmarc", "arc", "unknown"]);
+export const AuthMechanismSchema = z.enum(["spf", "dkim", "dmarc", "arc", "compauth", "unknown"]);
 export const AuthResultSchema = z.enum([
-  "pass", "fail", "softfail", "neutral", "none", "temperror", "permerror", "policy", "not-reported", "unrecognized",
+  "pass", "fail", "softfail", "softpass", "neutral", "none", "temperror", "permerror", "policy", "not-reported", "unrecognized",
 ]);
 export type AuthResult = z.infer<typeof AuthResultSchema>;
 export const AuthSourceHeaderSchema = z.enum([

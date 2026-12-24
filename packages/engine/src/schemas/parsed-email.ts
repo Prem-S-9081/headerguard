@@ -1,3 +1,4 @@
+import { ParseLimitReasonSchema } from "./completeness";
 import { z } from "zod";
 import { LIMITS } from "../limits";
 import { untrustedText } from "./common";
@@ -16,7 +17,6 @@ export type RawHeader = z.infer<typeof RawHeaderSchema>;
 
 export const EmailAddressSchema = z
   .object({
-    raw: untrustedText(),
     displayName: untrustedText().nullable(),
     address: untrustedText().nullable(),
     localPart: untrustedText().nullable(),
@@ -33,6 +33,7 @@ export const ParseIssueCodeSchema = z.enum([
   "header-too-long",
   "too-many-headers",
   "invalid-encoding",
+  "ambiguous-header-boundary",
   "unparseable-address",
   "unparseable-date",
   "truncated-input",
@@ -58,7 +59,27 @@ export const ParsedEmailSchema = z
     subject: z.object({ raw: untrustedText(LIMITS.MAX_HEADER_VALUE_CHARS), decoded: untrustedText(LIMITS.MAX_HEADER_VALUE_CHARS) }).strict().nullable(),
     date: z.object({ raw: untrustedText(), iso: z.string().datetime({ offset: true }).nullable() }).strict().nullable(),
     messageId: untrustedText().nullable(),
+    limitReasons: z.array(ParseLimitReasonSchema).max(ParseLimitReasonSchema.options.length),
     issues: z.array(ParseIssueSchema).max(LIMITS.MAX_HEADER_COUNT),
   })
-  .strict();
+  .strict()
+  .superRefine((parsed, ctx) => {
+    if (new Set(parsed.limitReasons).size !== parsed.limitReasons.length ||
+        parsed.issues.some(i => (i.code === "ambiguous-header-boundary" && !parsed.limitReasons.includes("header-boundary-uncertainty")) ||
+          (i.code === "invalid-encoding" && !parsed.limitReasons.includes("encoding-uncertainty")) ||
+          (i.code === "header-too-long" && !parsed.limitReasons.includes("header-value-limit")) ||
+          (i.code === "too-many-headers" && !parsed.limitReasons.includes("header-count-limit")) ||
+          (i.message === "Further parse issues were suppressed." && !parsed.limitReasons.includes("diagnostic-limit")))) {
+      ctx.addIssue({ code: "custom", path: ["limitReasons"], message: "Inconsistent parser limits." });
+    }
+    const fields = [["from", "from"], ["to", "to"], ["cc", "cc"], ["replyTo", "reply-to"], ["returnPath", "return-path"]] as const;
+    for (const [field, name] of fields) {
+      parsed[field].forEach((address, i) => {
+        const header = parsed.headers[address.sourceHeaderIndex];
+        if (!header || header.index !== address.sourceHeaderIndex || header.normalizedName !== name || header.name.toLowerCase() !== name) {
+          ctx.addIssue({ code: "custom", path: [field, i, "sourceHeaderIndex"], message: "Invalid address evidence reference." });
+        }
+      });
+    }
+  });
 export type ParsedEmail = z.infer<typeof ParsedEmailSchema>;

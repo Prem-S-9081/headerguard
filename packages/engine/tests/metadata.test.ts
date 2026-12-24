@@ -19,10 +19,10 @@ describe("metadata and vendor integration", () => {
     expect(report.metadata?.observations.map(o => o.status)).toEqual(["reported", "reported", "opaque"]);
     expect(report.metadata?.observations.map(o => o.evidence.headerIndex)).toEqual([0,1,2]);
   });
-  it("rejects forged metadata evidence and accepts legacy reports", () => {
+  it("rejects forged metadata evidence and rejects undisclosed omissions", () => {
     const report = run("X-Mailer: example");
     const {metadata, ...legacy} = report;
-    expect(AnalysisReportSchema.safeParse(legacy).success).toBe(true);
+    expect(AnalysisReportSchema.safeParse(legacy).success).toBe(false);
     const observation = metadata?.observations[0];
     if (!observation) throw new Error("Missing metadata");
     expect(AnalysisReportSchema.safeParse({...report, metadata:{observations:[{...observation,value:"forged"}],limitations:[]}}).success).toBe(false);
@@ -172,11 +172,11 @@ describe("metadata report compatibility", () => {
     const metadata = {...report.metadata!, observations: [{...o, fields: {reportedRecipient: "a@example.invalid", addressType: "rfc822"}}]};
     expect(AnalysisReportSchema.safeParse({...report, metadata}).success).toBe(true);
   });
-  it("accepts legacy empty extraction for a now-supported header", () => {
+  it("rejects erased extraction for a supported header", () => {
     const report = run("Disposition-Notification-To: a@example.invalid");
     const o = report.metadata!.observations[0]!;
     const metadata = {...report.metadata!, observations: [{...o, fields: {}}]};
-    expect(AnalysisReportSchema.safeParse({...report, metadata}).success).toBe(true);
+    expect(AnalysisReportSchema.safeParse({...report, metadata}).success).toBe(false);
   });
   it("rejects fabricated, partial and opaque extracted fields", () => {
     const report = run("Final-Recipient: rfc822; a@example.invalid");
@@ -211,7 +211,7 @@ describe("metadata resource and list consistency boundaries", () => {
     expect(report.metadata?.limitations.some(l => l.includes("incomplete"))).toBe(true);
   });
   it("suppresses missing unsubscribe target inference when header count is exhausted", () => {
-    const report = run("List-Unsubscribe-Post: List-Unsubscribe=One-Click", ...Array(999).fill("X-Mailer: example"), "List-Unsubscribe: <https://example.invalid/a>");
+    const report = run("List-Unsubscribe-Post: List-Unsubscribe=One-Click", ...Array.from({ length: 999 }, () => "X-Mailer: example"), "List-Unsubscribe: <https://example.invalid/a>");
     expect(report.findings.some(f => f.ruleId === "DET-012")).toBe(false);
   });
 });
@@ -326,10 +326,10 @@ describe("MIME charset metadata", () => {
       expect(run(`Content-Type: ${value}`).metadata?.observations[0]?.fields).toEqual({mediaType:"text/plain"});
     }
   });
-  it("accepts legacy media type fields but rejects forged charset", () => {
+  it("rejects missing or forged charset", () => {
     const report = run("Content-Type: text/plain; charset=utf-8");
     const observation = report.metadata!.observations[0]!;
-    for (const [fields, valid] of [[{mediaType:"text/plain"}, true], [{mediaType:"text/plain",reportedCharset:"ascii"}, false]] as const) {
+    for (const [fields, valid] of [[{mediaType:"text/plain"}, false], [{mediaType:"text/plain",reportedCharset:"ascii"}, false]] as const) {
       expect(AnalysisReportSchema.safeParse({...report, metadata:{...report.metadata, observations:[{...observation,fields}]}}).success).toBe(valid);
     }
   });
@@ -350,10 +350,10 @@ describe("MIME declaration presence", () => {
     expect(run('Content-Disposition: attachment; filename="../../a.txt"').metadata?.observations[0]?.fields).toEqual({disposition:"attachment",reportedFilenamePresent:"yes"});
     expect(run('Content-Disposition: attachment; filename=""').metadata?.observations[0]?.fields).toEqual({disposition:"attachment"});
   });
-  it("accepts legacy disposition fields but rejects forged parameter presence", () => {
+  it("rejects missing or forged parameter presence", () => {
     const report = run('Content-Disposition: attachment; filename=a.txt');
     const observation = report.metadata!.observations[0]!;
-    for (const [fields, valid] of [[{disposition:"attachment"}, true], [{disposition:"attachment",reportedFilenamePresent:"no"}, false], [{reportedFilenamePresent:"yes"}, false]] as const) {
+    for (const [fields, valid] of [[{disposition:"attachment"}, false], [{disposition:"attachment",reportedFilenamePresent:"no"}, false], [{reportedFilenamePresent:"yes"}, false]] as const) {
       expect(AnalysisReportSchema.safeParse({...report, metadata:{...report.metadata, observations:[{...observation,fields}]}}).success).toBe(valid);
     }
   });
@@ -376,10 +376,10 @@ describe("Phase 4C remaining metadata", () => {
   it("keeps encoded or oversized free-form claims opaque", () => {
     expect(run("Thread-Topic: =?UTF-8?B?YQ==?=", "Content-Description: " + "x".repeat(2049)).metadata?.observations.map(o => o.status)).toEqual(["opaque", "opaque"]);
   });
-  it("rejects forged client claims and accepts legacy empty fields", () => {
+  it("rejects forged client claims and erased fields", () => {
     const report = run("X-Mailer: Example");
     const observation = report.metadata!.observations[0]!;
-    for (const [fields, valid] of [[{}, true], [{reportedClientText:"Other"}, false]] as const) {
+    for (const [fields, valid] of [[{}, false], [{reportedClientText:"Other"}, false]] as const) {
       expect(AnalysisReportSchema.safeParse({...report, metadata:{...report.metadata, observations:[{...observation,fields}]}}).success).toBe(valid);
     }
   });
@@ -589,4 +589,13 @@ it("grounds reverse-polarity malware scan disagreement without escalating risk",
   expect(findings).toHaveLength(1);
   expect(findings[0]).toMatchObject({ severity: "informational", confidence: "low", evidence: [{ headerIndex: 0 }, { headerIndex: 1 }] });
   expect(AnalysisReportSchema.safeParse(report).success).toBe(true);
+});
+
+
+it("rejects missing metadata fields and reordered observations", () => {
+  const report = run("X-Originating-IP: 192.0.2.1", "X-Mailer: Example");
+  const metadata = report.metadata!;
+  const observations = metadata.observations.map(o => ({ ...o, fields: undefined }));
+  expect(AnalysisReportSchema.safeParse({ ...report, metadata: { ...metadata, observations } }).success).toBe(false);
+  expect(AnalysisReportSchema.safeParse({ ...report, metadata: { ...metadata, observations: [...metadata.observations].reverse() } }).success).toBe(false);
 });

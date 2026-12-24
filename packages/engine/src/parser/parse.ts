@@ -9,13 +9,15 @@ import { tokenizeHeaderBlock } from "./tokenize";
 import { lowerAscii, trimWsp, unfold } from "./text";
 
 /** RFC 5322 §3.6: these fields may appear at most once. */
-const SINGLETONS = ["from", "sender", "reply-to", "to", "cc", "bcc", "message-id", "in-reply-to", "references", "subject", "date"] as const;
-const EXPECTED = ["from", "date", "message-id"] as const;
+export const SINGLETONS = ["from", "sender", "reply-to", "to", "cc", "bcc", "message-id", "in-reply-to", "references", "subject", "date"] as const;
+export const EXPECTED = ["from", "date", "message-id"] as const;
 
-function safeDecode(s: string): string | null {
+export function safeDecode(s: string, sink: IssueSink): string | null {
   if (s.indexOf("=?") === -1) return null;
   try {
-    const d = decodeWords(s).slice(0, LIMITS.MAX_HEADER_VALUE_CHARS);
+    const decoded = decodeWords(s);
+    if (decoded.length > LIMITS.MAX_HEADER_VALUE_CHARS) sink.limits.add("derived-value-limit");
+    const d = decoded.slice(0, LIMITS.MAX_HEADER_VALUE_CHARS);
     return d === s ? null : d;
   } catch { return null; }
 }
@@ -25,7 +27,8 @@ export function parseHeaderBlock(input: NormalizedInput): ParsedEmail {
   const sink = new IssueSink();
   for (const i of input.issues) sink.addIssue(i);
 
-  const { headers: tokens } = tokenizeHeaderBlock(input.headerText, sink);
+  const { headers: tokens, truncated } = tokenizeHeaderBlock(input.headerText, sink);
+  if (truncated) sink.limits.add("header-count-limit");
 
   const headers: RawHeader[] = tokens.map((t) => {
     const unfolded = trimWsp(unfold(t.rawValue));
@@ -35,7 +38,7 @@ export function parseHeaderBlock(input: NormalizedInput): ParsedEmail {
       normalizedName: lowerAscii(t.name),
       rawValue: t.rawValue,
       unfoldedValue: unfolded,
-      decodedValue: safeDecode(unfolded),
+      decodedValue: safeDecode(unfolded, sink),
     };
   });
 
@@ -63,6 +66,7 @@ export function parseHeaderBlock(input: NormalizedInput): ParsedEmail {
   }
   const mid = first("message-id");
 
+  if ([dateH, mid].some(h => h && h.unfoldedValue.length > LIMITS.MAX_FIELD_CHARS)) sink.limits.add("derived-value-limit");
   return {
     inputKind: input.kind,
     headers,
@@ -76,5 +80,6 @@ export function parseHeaderBlock(input: NormalizedInput): ParsedEmail {
     date,
     messageId: mid ? mid.unfoldedValue.slice(0, LIMITS.MAX_FIELD_CHARS) : null,
     issues: sink.items,
+    limitReasons: [...sink.limits],
   };
 }

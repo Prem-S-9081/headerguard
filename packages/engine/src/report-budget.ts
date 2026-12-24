@@ -7,11 +7,24 @@ export function fitsReportBudget(value: unknown, limit: number = LIMITS.MAX_REPO
   const charge = (n: number): boolean => (remaining -= n) >= 0;
   function scalar(v: string | number | boolean | null): boolean {
     const encoded = JSON.stringify(v);
-    for (const c of encoded) {
-      const cp = c.codePointAt(0)!;
-      if (!charge(cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4)) return false;
+    // JSON.stringify already escapes lone surrogates and control characters.
+    // Count UTF-16 code units directly, combining valid surrogate pairs.
+    let bytes = encoded.length;
+    if (bytes > remaining) return false;
+    for (let i = 0; i < encoded.length; i++) {
+      const unit = encoded.charCodeAt(i);
+      if (unit <= 0x7f) continue;
+      if (unit <= 0x7ff) bytes += 1;
+      else if (unit >= 0xd800 && unit <= 0xdbff &&
+        i + 1 < encoded.length &&
+        encoded.charCodeAt(i + 1) >= 0xdc00 &&
+        encoded.charCodeAt(i + 1) <= 0xdfff) {
+        bytes += 2;
+        i++;
+      } else bytes += 2;
+      if (bytes > remaining) return false;
     }
-    return true;
+    return charge(bytes);
   }
   function visit(v: unknown, depth: number): boolean {
     if (depth > 32) return false;

@@ -5,34 +5,29 @@ import { decodeHeaderBytes, utf8ByteLength } from "./decode";
 import { detectBinarySignature, hasNullByte, hasUtf16Bom, looksBinaryBytes, looksBinaryText } from "./sniff";
 import { fail, type InputErrorCode, type NormalizedInput, type Result } from "./types";
 
-/** Offset of the first blank line (end of header block) or -1. Linear, bounded by `limit`. */
-function findBlankLineBytes(b: Uint8Array, start: number, limit: number): number {
+/** Stop at the first possible body boundary; never inspect body text to resolve ambiguity. */
+function scanBoundary(length: number, at: (i: number) => number, start: number, limit: number): { blank: number; uncertain: boolean } {
   let lineStart = start;
+  let uncertain = false;
+  let previousEol = 0;
+  let whitespaceOnly = true;
   for (let i = start; i < limit; i++) {
-    if (b[i] === 0x0a) {
-      const crlf = i > lineStart && b[i - 1] === 0x0d ? 1 : 0;
-      if (i - lineStart - crlf === 0) return lineStart;
-      lineStart = i + 1;
+    const c = at(i);
+    if (c !== 10 && c !== 13) {
+      if (c !== 32 && c !== 9) whitespaceOnly = false;
+      continue;
     }
+    const paired = c === 13 && i + 1 < length && at(i + 1) === 10;
+    const eol = paired ? 2 : c === 13 ? 3 : 1;
+    if (eol === 3 || (previousEol !== 0 && previousEol !== eol)) uncertain = true;
+    if (i === lineStart) return { blank: lineStart, uncertain };
+    if (whitespaceOnly) return { blank: lineStart, uncertain: true };
+    if (paired && i + 1 < limit) i++;
+    previousEol = eol;
+    lineStart = i + 1;
+    whitespaceOnly = true;
   }
-  return -1;
-}
-
-function findBlankLineText(t: string, start: number): number {
-  let lineStart = start;
-  for (;;) {
-    const nl = t.indexOf("\n", lineStart);
-    if (nl === -1) return -1;
-    const crlf = nl > lineStart && t.charCodeAt(nl - 1) === 13 ? 1 : 0;
-    if (nl - lineStart - crlf === 0) return lineStart;
-    lineStart = nl + 1;
-  }
-}
-
-function skipLeadingBlankBytes(b: Uint8Array): number {
-  let i = 0;
-  while (i < b.length && (b[i] === 0x0a || b[i] === 0x0d)) i++;
-  return i;
+  return { blank: -1, uncertain };
 }
 
 function mapSchemaFailure(raw: unknown, issues: ReadonlyArray<{ code: string; message: string; path: ReadonlyArray<PropertyKey> }>): InputErrorCode {
@@ -68,9 +63,11 @@ export function validateInput(raw: unknown): Result<NormalizedInput> {
       sizeBytes = bytes.byteLength;
       if (hasUtf16Bom(bytes)) return fail("UNSUPPORTED_ENCODING");
       if (detectBinarySignature(bytes)) return fail("BINARY_CONTENT");
-      const start = skipLeadingBlankBytes(bytes);
+      const start = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
+      if (bytes[start] === 10 || bytes[start] === 13) return fail("EMPTY_INPUT");
       const limit = Math.min(bytes.length, start + LIMITS.MAX_HEADER_BLOCK_BYTES + 1);
-      const blank = findBlankLineBytes(bytes, start, limit);
+      const { blank, uncertain } = scanBoundary(bytes.length, i => bytes[i]!, start, limit);
+      if (uncertain) issues.push({ code: "ambiguous-header-boundary", message: "Noncanonical or mixed line endings or whitespace-only separators may conceal additional headers; analysis stops at the first possible body boundary.", headerIndex: null });
       let end: number;
       if (blank !== -1) { end = blank; bodyIgnored = true; }
       else if (bytes.length - start > LIMITS.MAX_HEADER_BLOCK_BYTES) return fail("HEADER_BLOCK_TOO_LARGE");
@@ -84,7 +81,7 @@ export function validateInput(raw: unknown): Result<NormalizedInput> {
       text = decoded.text;
       encoding = decoded.encoding;
       if (encoding === "latin1-fallback") {
-        issues.push({ code: "invalid-encoding", message: "Header bytes are not valid UTF-8; decoded byte-for-byte as Latin-1.", headerIndex: null });
+        issues.push({ code: "invalid-encoding", message: "Header encoding is uncertain: valid UTF-8 was preserved and malformed bytes were mapped individually as Latin-1.", headerIndex: null });
       }
     } else {
       sizeBytes = utf8ByteLength(input.text);
@@ -92,7 +89,8 @@ export function validateInput(raw: unknown): Result<NormalizedInput> {
       let s = 0;
       while (s < t.length && (t.charCodeAt(s) === 10 || t.charCodeAt(s) === 13)) s++;
       t = t.slice(s);
-      const blank = findBlankLineText(t, 0);
+      const { blank, uncertain } = scanBoundary(t.length, i => t.charCodeAt(i), 0, t.length);
+      if (uncertain) issues.push({ code: "ambiguous-header-boundary", message: "Noncanonical or mixed line endings or whitespace-only separators may conceal additional headers; analysis stops at the first possible body boundary.", headerIndex: null });
       if (blank !== -1) { bodyIgnored = true; t = t.slice(0, blank); }
       if (t.indexOf("\u0000") !== -1) return fail("NULL_BYTE");
       if (looksBinaryText(t)) return fail("BINARY_CONTENT");
@@ -103,13 +101,11 @@ export function validateInput(raw: unknown): Result<NormalizedInput> {
     if (text.length > LIMITS.MAX_HEADER_TEXT_CHARS) return fail("HEADER_BLOCK_TOO_LARGE");
 
     // RFC 822-ness: first line must be a header field (or a single mbox "From " line before one).
-    const firstNl = text.indexOf("\n");
-    const firstLine = (firstNl === -1 ? text : text.slice(0, firstNl)).replace(/\r$/, "");
+    const lines = text.split(/\r\n|[\r\n]/, 2);
+    const firstLine = lines[0] ?? "";
     if (!isHeaderFieldLine(firstLine)) {
       if (!isMboxFromLine(firstLine)) return fail("NOT_RFC822");
-      const rest = firstNl === -1 ? "" : text.slice(firstNl + 1);
-      const nl2 = rest.indexOf("\n");
-      const second = (nl2 === -1 ? rest : rest.slice(0, nl2)).replace(/\r$/, "");
+      const second = lines[1] ?? "";
       if (!isHeaderFieldLine(second)) return fail("NOT_RFC822");
     }
 

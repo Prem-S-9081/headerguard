@@ -5,9 +5,9 @@ import { excerpt, type IssueSink } from "./issues";
 
 interface PmAddress { name?: string; address?: string; group?: PmAddress[] }
 
-function flatten(list: PmAddress[], depth = 0, out: PmAddress[] = []): PmAddress[] {
+function flatten(list: PmAddress[], sink: IssueSink, depth = 0, out: PmAddress[] = []): PmAddress[] {
   for (const a of list) {
-    if (Array.isArray(a.group)) { if (depth < 3) flatten(a.group, depth + 1, out); }
+    if (Array.isArray(a.group)) { if (depth < 3) flatten(a.group, sink, depth + 1, out); else sink.limits.add("address-list-limit"); }
     else out.push(a);
     if (out.length > LIMITS.MAX_ADDRESSES_PER_FIELD) break;
   }
@@ -37,14 +37,16 @@ export function extractAddresses(headers: readonly RawHeader[], headerIndexes: r
     const h = headers[idx];
     if (!h) continue;
     let parsed: PmAddress[];
-    try { parsed = flatten(addressParser(h.unfoldedValue) as unknown as PmAddress[]); }
+    try { parsed = flatten(addressParser(h.unfoldedValue), sink); }
     catch { sink.add("unparseable-address", `Could not parse addresses in "${h.name}".`, h.index); continue; }
     for (const a of parsed) {
       if (out.length >= LIMITS.MAX_ADDRESSES_PER_FIELD) {
+        sink.limits.add("address-list-limit");
         sink.add("truncated-input", `Address list in "${h.name}" truncated at ${LIMITS.MAX_ADDRESSES_PER_FIELD} entries.`, h.index);
         return out;
       }
       const rawAddr = a.address ?? "";
+      if (rawAddr.length > LIMITS.MAX_FIELD_CHARS || (a.name?.length ?? 0) > LIMITS.MAX_FIELD_CHARS) sink.limits.add("address-value-limit");
       const displayName = a.name && a.name.length > 0 ? bound(a.name) : null;
       let address: string | null = null;
       let localPart: string | null = null;
@@ -57,7 +59,7 @@ export function extractAddresses(headers: readonly RawHeader[], headerIndexes: r
       } else if (!allowEmptyAddress) {
         sink.add("unparseable-address", `No address found for an entry in "${h.name}".`, h.index);
       }
-      out.push({ raw: bound(h.unfoldedValue), displayName, address, localPart, domain, sourceHeaderIndex: h.index });
+      out.push({ displayName, address, localPart, domain, sourceHeaderIndex: h.index });
     }
   }
   return out;

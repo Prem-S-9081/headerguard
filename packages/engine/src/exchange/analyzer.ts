@@ -163,6 +163,8 @@ function makeEntry(
 
 export function analyzeExchange(
   email: ParsedEmail,
+  onLimit: () => void = () => {},
+  onUncertainty: () => void = () => {},
 ): ExchangeAnalysis {
   const result: ExchangeAnalysis = {
     present: false,
@@ -199,6 +201,7 @@ export function analyzeExchange(
       : entry.interpretation.status === "documented" ? 2 : entry.key ? 3 : 4;
     const item = { entry, order: order++ };
     if (count === LIMITS.MAX_HEADER_COUNT) {
+      onLimit();
       addNote("Exchange entry limit reached.");
       for (let i = buckets.length - 1; i > priority; i--) {
         if (buckets[i]!.length) { buckets[i]!.pop(); count--; break; }
@@ -311,7 +314,7 @@ export function analyzeExchange(
 
     // Only documented semicolon-separated fields; preserve unknown segments.
     const compound = exchangeCompoundValue(header);
-    if (compound === null) { add(makeEntry(header, null, header.rawValue, true)); continue; }
+    if (compound === null) { onUncertainty(); add(makeEntry(header, null, header.rawValue, true)); continue; }
     const parts = compound.split(";").map(p => p.trim()).filter(Boolean);
     const parsed = parts.map(part => ({ part, match: /^([A-Z][A-Z0-9]{0,63}):([^;]*)$/.exec(part) }));
     const counts = new Map<string, number>();
@@ -320,6 +323,8 @@ export function analyzeExchange(
       if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
     }
     if (!parsed.length || parsed.some(p => !p.match)) {
+      onUncertainty();
+      addNote(`Header ${header.index}: malformed compound Exchange evidence.`);
       add(makeEntry(header, null, header.rawValue, true));
       continue;
     }
@@ -329,7 +334,7 @@ export function analyzeExchange(
       const allowed = header.normalizedName === HEADERS.antispam
         ? key === "BCL" : key !== "BCL";
       add(makeEntry(header, key, value, !allowed || !key || counts.get(key) !== 1));
-      if (key && (counts.get(key) ?? 0) > 1) addNote(`Header ${header.index}: duplicate Exchange tag ${key}.`);
+      if (key && (counts.get(key) ?? 0) > 1) { onUncertainty(); addNote(`Header ${header.index}: duplicate Exchange tag ${key}.`); }
     }
   }
 
