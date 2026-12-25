@@ -33,6 +33,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Verify installed dependency backports
+        run: timeout 60s node scripts/k6a-verify-backports.cjs
+
+      - name: Verify AJV embedded-bundle security
+        run: timeout 60s node scripts/k6a-verify-ajv-bundles.cjs
+
       - name: Run typecheck, lint and build
         run: pnpm exec turbo run typecheck lint build --force --concurrency=1
 

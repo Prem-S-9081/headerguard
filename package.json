@@ -2,7 +2,9 @@
   "name": "headerguard",
   "private": true,
   "packageManager": "pnpm@9.15.4",
-  "engines": {"node": "^20.19.0 || ^22.13.0 || >=24"},
+  "engines": {
+    "node": "^20.19.0 || ^22.13.0 || >=24"
+  },
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run dev",
@@ -10,5 +12,14 @@
     "test": "turbo run test",
     "lint": "turbo run lint"
   },
-  "devDependencies": { "turbo": "2.11.17", "typescript": "5.9.3" }
+  "devDependencies": {
+    "turbo": "2.11.17",
+    "typescript": "5.9.3"
+  },
+  "pnpm": {
+    "patchedDependencies": {
+      "uri-js@4.4.1": "patches/uri-js@4.4.1.patch",
+      "ajv@6.15.0": "patches/ajv@6.15.0.patch"
+    }
+  }
 }

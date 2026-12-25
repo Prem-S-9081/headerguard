@@ -33,3 +33,7 @@ Use synthetic or appropriately sanitized fixtures; never send actual user email 
 ## Evidence limitations
 
 J9 ACCEPT and positive tests were owner-reported; no independent report or executable tests were produced. K4 and K5A-2 results are owner-reported. Initial Snyk code scan on remote main showed zero findings; dependency scan showed two occurrences of one Medium vulnerability. This is not a scan of the uncommitted final candidate. Final candidate inventory and live checks remain pending. Engine acceptance is not application or production release acceptance. I2a remains applicable: semantic consistency is not authenticity or original-input integrity.
+
+## K6A dependency backports (2026-12-25)
+
+The URI.js 4.4.1 and AJV 6.15.0 native pnpm patches are retained in the repository. Permanent CI runs `scripts/k6a-verify-backports.cjs` and `scripts/k6a-verify-ajv-bundles.cjs` after frozen installation, with 60-second limits. Both must pass. Preserve existing CI gates. The temporary validation workflow is excluded from integration. See the K6A evidence register for scope and limitations. Snyk may still flag unchanged versions; no suppression or additional risk acceptance is authorized. Live release-branch verification remains pending.
