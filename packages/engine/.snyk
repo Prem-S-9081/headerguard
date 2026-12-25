@@ -1,0 +1,15 @@
+version: v1.25.0
+ignore:
+  SNYK-JS-URIJS-19963963:
+    - 'eslint@10.17.0 > ajv@6.15.0 > uri-js@4.4.1':
+        reason: 'HG-SCA-002: Owner-approved temporary exception for verified K6B backport. Weekly review required.'
+        expires: '2027-01-24T00:00:00.000Z'
+  SNYK-JS-URIJS-19963961:
+    - 'eslint@10.17.0 > ajv@6.15.0 > uri-js@4.4.1':
+        reason: 'HG-SCA-003: Owner-approved temporary exception for verified K6B backport. Weekly review required.'
+        expires: '2027-01-24T00:00:00.000Z'
+  SNYK-JS-URIJS-20341609:
+    - 'eslint@10.17.0 > ajv@6.15.0 > uri-js@4.4.1':
+        reason: 'HG-SCA-004: Owner-approved temporary exception for verified K6B backport. Weekly review required.'
+        expires: '2027-01-24T00:00:00.000Z'
+patch: {}

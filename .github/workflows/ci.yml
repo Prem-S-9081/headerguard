@@ -33,6 +33,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Verify authorized dependency patch hashes
+        shell: bash
+        run: |
+          sha256sum --check --strict <<'EOF'
+          38377fb334c04d6e920bb4fcbf2be577dca581fde020a6e7c5cccb3658dc67ac  patches/uri-js@4.4.1.patch
+          91bcceda8d34222b02ff3b9a463e568ed0d5b30a0d215025be0a8a6278fbcbe4  patches/ajv@6.15.0.patch
+          EOF
+
       - name: Verify installed dependency backports
         run: timeout 60s node scripts/k6a-verify-backports.cjs
 
