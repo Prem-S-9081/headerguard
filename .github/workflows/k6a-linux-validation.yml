@@ -66,3 +66,6 @@ jobs:
 
       - name: Verify repository integrity
         run: git diff --exit-code
+      
+      - name: Verify AJV embedded-bundle security
+        run: timeout 60s node scripts/k6a-verify-ajv-bundles.cjs
