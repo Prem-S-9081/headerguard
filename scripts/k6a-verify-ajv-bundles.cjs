@@ -16,3 +16,16 @@ console.log(file,'15/15');
 const A=require(p);
 for(const ref of ['child.json','./child.json','sub/../child.json','https://example.com/child.json','child.json#/definitions/value']) {for(const C of [A]) {const a=new C();a.addSchema({$id:'https://example.com/child.json',type:'string',definitions:{value:{type:'string'}}});const v=a.compile({$id:'https://example.com/root.json',$ref:ref});assert.equal(v('ok'),true);assert.equal(v(1),false);}} console.log(file,'5 reference cases passed against installed bundle');
 }
+// Independent review F-08: exercise actual AJV reference resolution.
+for (const file of ['ajv.bundle.js','ajv.min.js']) {
+  const A = require(path.join(root,'dist',file));
+  const a = new A();
+  a.addSchema({$id:'https://example.com/private/admin.json',type:'string'});
+  const ref = '%E0%40%2E%E0%40%2E/private/admin.json';
+  assert.throws(() => a.compile({$id:'https://example.com/public/root.json',$ref:ref}),
+    e => e.missingRef === 'https://example.com/public/'+ref);
+  const valid = a.compile({$id:'https://example.com/public/control.json',$ref:'../private/admin.json'});
+  assert.equal(valid('ok'),true);
+  assert.equal(valid(1),false);
+  console.log(file,'malformed reference rejected; legitimate reference control passed');
+}
