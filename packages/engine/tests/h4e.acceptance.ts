@@ -133,6 +133,6 @@ it("resource boundaries and body isolation", () => {
   }
   const addresses = Array.from({ length: 200 }, (_, i) => `user${i}@example.com`).join(", ");
   const text = ["From", "To", "Cc", "Reply-To", "Return-Path"].map(name => `${name}: ${addresses}`).join("\n");
-  expect(analyzeEmailInput({ kind: "raw-headers", text }, META)).toEqual({ ok: false, error: { code: "REPORT_TOO_LARGE", message: ERROR_MESSAGES.REPORT_TOO_LARGE } });
+  expect(verify({ kind: "raw-headers", text }, "address amplification", true)).toBe(true);
   expect(verify({ kind: "raw-headers", text: BASE + "Authentication-Results: mx.example; " + "spf=pass; ".repeat(200) + "(" + "x".repeat(59000) + ")" }, "amplification", true)).toBe(true);
 });

@@ -11,8 +11,9 @@ permissions:
 
 jobs:
   verify:
-    name: Typecheck, Test, and Audit
+    name: Build, Lint, Test, Coverage, and Audit
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -32,11 +33,37 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Run typecheck
-        run: pnpm typecheck
+      - name: Verify authorized dependency patch hashes
+        shell: bash
+        run: |
+          sha256sum --check --strict <<'EOF'
+          38377fb334c04d6e920bb4fcbf2be577dca581fde020a6e7c5cccb3658dc67ac  patches/uri-js@4.4.1.patch
+          91bcceda8d34222b02ff3b9a463e568ed0d5b30a0d215025be0a8a6278fbcbe4  patches/ajv@6.15.0.patch
+          EOF
 
-      - name: Run tests
-        run: pnpm test
+      - name: Verify installed dependency backports
+        run: timeout 60s node scripts/k6a-verify-backports.cjs
 
-      - name: Run security audit
-        run: pnpm audit
+      - name: Verify AJV embedded-bundle security
+        run: timeout 60s node scripts/k6a-verify-ajv-bundles.cjs
+
+      - name: Verify all five corrected URI distributions
+        run: timeout 60s node --experimental-vm-modules scripts/k6b-verify-distributions.cjs
+
+      - name: Run typecheck, lint and build
+        run: pnpm exec turbo run typecheck lint build --force --concurrency=1
+
+      - name: Run workspace tests
+        run: pnpm exec turbo run test --force --concurrency=1
+
+      - name: Enforce engine coverage thresholds
+        run: pnpm --filter @headerguard/engine exec vitest run --coverage --maxWorkers=1
+
+      - name: Run H4E acceptance
+        run: pnpm --filter @headerguard/engine exec vitest run --config vitest.h4e.config.ts
+
+      - name: Audit all dependencies
+        run: pnpm audit --audit-level low
+
+      - name: Audit production dependencies
+        run: pnpm audit --prod --audit-level low

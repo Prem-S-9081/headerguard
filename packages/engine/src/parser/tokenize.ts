@@ -40,19 +40,19 @@ export function tokenizeHeaderBlock(text: string, sink: IssueSink): TokenizeResu
   };
 
   while (pos < n) {
-    let end = text.indexOf("\n", pos);
-    let eol = "\n";
-    let next: number;
-    if (end === -1) { end = n; eol = ""; next = n; }
-    else {
-      next = end + 1;
-      if (end > pos && text.charCodeAt(end - 1) === 13) { end -= 1; eol = "\r\n"; }
+    let end = pos;
+    while (end < n && text.charCodeAt(end) !== 10 && text.charCodeAt(end) !== 13) end++;
+    let next = end;
+    if (end < n) {
+      next++;
+      if (text.charCodeAt(end) === 13 && text.charCodeAt(next) === 10) next++;
     }
+    const eol = text.slice(end, next);
     const line = text.slice(pos, end);
     pos = next;
 
+    if (eol === "\r") bareCr++;
     if (line.length === 0) { flush(); break; } // blank line: end of header block
-    if (line.indexOf("\r") !== -1) bareCr++;
 
     const c0 = line.charCodeAt(0);
     if (c0 === 0x20 || c0 === 0x09) {

@@ -11,7 +11,7 @@ function result(raw: string | null, mechanism: Finding["mechanism"], source: str
     spf: ["pass", "fail", "softfail", "neutral", "none", "temperror", "permerror"],
     dkim: ["pass", "fail", "neutral", "none", "policy", "temperror", "permerror"],
     dmarc: ["pass", "fail", "none", "temperror", "permerror"],
-    arc: ["pass", "fail", "none"], unknown: [],
+    arc: ["pass", "fail", "none"], compauth: ["pass", "fail", "softpass", "none"], unknown: [],
   };
   return r.success && (source === "arc-seal" ? allowed.arc : allowed[mechanism]).includes(r.data) ? r.data : "unrecognized";
 }
@@ -20,7 +20,7 @@ function tagValue(value: string | undefined): string | undefined {
   const trimmed = value?.trimEnd();
   return trimmed !== undefined && !/[\r\n\u2028\u2029]/.test(trimmed) ? trimmed : undefined;
 }
-function properties(text: string, tags: boolean, warn: () => void): Record<string, string> {
+function properties(text: string, tags: boolean, warn: () => void, onPropertyLimit: () => void): Record<string, string> {
   const out: Record<string, string> = Object.create(null) as Record<string, string>;
   const re = /^\s*([a-z][a-z0-9_.-]*)\s*=\s*([\s\S]*)$/i; // value trimmed below: a lazy "(.*?)\s*$" is quadratic on long whitespace runs
   // Tokenize quoted values as a unit, including unknown tokens, to avoid parsing
@@ -50,12 +50,12 @@ function properties(text: string, tags: boolean, warn: () => void): Record<strin
   for (const m of matches) {
     const k = bounded(m[1]);
     const v = bounded(tagValue(m[2]));
-    if (!k) { warn(); continue; }
+    if (!k) { if ((m[1]?.length ?? 0) > LIMITS.MAX_FIELD_CHARS) onPropertyLimit(); warn(); continue; }
     const key = k.toLowerCase();
     if (seen.has(key)) { delete out[key]; warn(); continue; }
     seen.add(key);
     if (v !== null && Object.keys(out).length < LIMITS.MAX_AUTH_PROPERTIES) out[key] = v.replace(/^"|"$/g, "");
-    else warn();
+    else { if (Object.keys(out).length >= LIMITS.MAX_AUTH_PROPERTIES || (tagValue(m[2])?.length ?? 0) > LIMITS.MAX_FIELD_CHARS) onPropertyLimit(); warn(); }
   }
   return out;
 }
@@ -78,18 +78,19 @@ function make(h: RawHeader, source: NonNullable<Finding["reportedBy"]>["sourceHe
     trust: unknownTrust(), provenance: "reported-in-header", independentlyVerified: false,
     identities: { mailFromDomain: domain(p["smtp.mailfrom"] ?? p["envelope-from"] ?? null), headerFromDomain: domain(p["header.from"] ?? null, false), signingDomain: domain(p["header.d"] ?? p.d ?? null, false), signingSelector: bounded(p["header.s"] ?? p.s) },
     properties: p, alignment: null, arcInstance,
-    explanation: invalidVerdict ? "Reported verdict is malformed, ambiguous or exceeds field limit; see raw evidence." : raw === null ? "Signature or header observed; no verification verdict established." : "Header-reported assertion; not independently verified.", evidence: [evidence(h)] };
+    explanation: invalidVerdict ? "Reported verdict is malformed, ambiguous or exceeds field limit; see raw evidence." : raw === null ? "Signature or header observed; no verification verdict established." : mechanism === "compauth" ? "Vendor-reported composite authentication assertion; not independently verified or equivalent to SPF, DKIM or DMARC." : "Header-reported assertion; not independently verified.", evidence: [evidence(h)] };
 }
 export interface AuthenticationDiagnostic { headerIndex: number; kind: "malformed-or-incomplete" }
-export function analyzeAuthentication(email: ParsedEmail): { findings: Finding[]; limitations: string[]; diagnostics: AuthenticationDiagnostic[] } {
+export function analyzeAuthentication(email: ParsedEmail, onLimit: () => void = () => {}, onPropertyLimit: () => void = () => {}, onUncertainty: () => void = () => {}): { findings: Finding[]; limitations: string[]; diagnostics: AuthenticationDiagnostic[] } {
   const diagnostics: AuthenticationDiagnostic[] = [];
   const findings: Finding[] = [];
   const limitations = ["Authentication assertions are unverified; no trusted receiving boundary or DNS policy is established.", "Alignment is limited to exact domain matches; relaxed alignment is not evaluated."];
   const note = (s: string): void => { if (limitations.length < LIMITS.MAX_LIMITATIONS - 2 && !limitations.includes(s)) limitations.push(s); else if (!limitations.includes(s) && !limitations.includes("Additional authentication diagnostics omitted.")) limitations.push("Additional authentication diagnostics omitted."); };
   const fromHeader = email.headers.find(h => h.normalizedName === "from");
   const from = email.from.length === 1 && email.headers.filter(h => h.normalizedName === "from").length === 1 && fromHeader && !incompleteHeader(email, fromHeader) ? domain(email.from[0]?.address ?? null) : null;
+  let capped = false;
   const add = (f: Finding): void => {
-    if (findings.length >= LIMITS.MAX_AUTH_FINDINGS) return;
+    if (findings.length >= LIMITS.MAX_AUTH_FINDINGS) { capped = true; onLimit(); return; }
     const exact = (d: string | null): "aligned" | "not-evaluable" => from && d === from ? "aligned" : "not-evaluable";
     if ((f.mechanism === "spf" || f.mechanism === "dkim") && f.reportedBy?.sourceHeader === "authentication-results") {
       f.alignment = { spf: f.mechanism === "spf" && f.reportedResult === "pass" ? exact(f.identities.mailFromDomain) : "not-evaluable", dkim: f.mechanism === "dkim" && f.reportedResult === "pass" ? exact(f.identities.signingDomain) : "not-evaluable" };
@@ -101,11 +102,12 @@ export function analyzeAuthentication(email: ParsedEmail): { findings: Finding[]
     findings.push(f);
   };
   for (const h of email.headers) {
-    if (findings.length >= LIMITS.MAX_AUTH_FINDINGS) break;
+    if (capped) break;
     const src = AuthSourceHeaderSchema.safeParse(h.normalizedName);
     if (!src.success) continue;
     const source = src.data;
     const diagnose = (message: string): void => {
+      onUncertainty();
       if (diagnostics.length < LIMITS.MAX_HEADER_COUNT && diagnostics[diagnostics.length - 1]?.headerIndex !== h.index) diagnostics.push({ headerIndex: h.index, kind: "malformed-or-incomplete" });
       note(message);
     };
@@ -116,26 +118,29 @@ export function analyzeAuthentication(email: ParsedEmail): { findings: Finding[]
     if (source === "authentication-results" || source === "arc-authentication-results") {
       const arc = source === "arc-authentication-results";
       const i = arc ? instance(/^i\s*=\s*(\d+)$/i.exec(parts.shift() ?? "")?.[1]) : null;
-      const server = bounded(/^("(?:\\.|[^"\\])*"|[^\s=]+)(?:\s+\d+)?$/.exec(parts.shift() ?? "")?.[1]?.replace(/^"|"$/g, ""));
+      // Exchange Online may omit the reporter. Preserve the first assertion,
+      // but do not infer a receiving service or elevate trust.
+      const firstIsVerdict = !arc && /^[a-z][a-z0-9_-]*(?:\/\d+)?\s*=/i.test(parts[0] ?? "");
+      const server = firstIsVerdict ? null : bounded(/^("(?:\\.|[^"\\])*"|[^\s=]+)(?:\s+\d+)?$/.exec(parts.shift() ?? "")?.[1]?.replace(/^"|"$/g, ""));
       if (!server || (arc && i === null)) diagnose(`Header ${h.index}: missing reporter or invalid ARC instance.`);
       for (const part of parts) {
-        if (findings.length >= LIMITS.MAX_AUTH_FINDINGS) break;
+        if (capped) break;
         if (!part) continue;
         if (part.toLowerCase() === "none") { note(`Header ${h.index}: reporter states no authentication results.`); continue; }
         const m = /^([a-z][a-z0-9_-]*)(?:\/\d+)?\s*=\s*([^\s]+)(?:\s+|$)/i.exec(part);
         if (!m) { diagnose(`Header ${h.index}: malformed authentication result.`); continue; }
         const mech = AuthMechanismSchema.safeParse(m[1]?.toLowerCase());
-        const p = properties(part.slice(m[0].length), false, warn);
-        if (!mech.success && m[1]) { if (Object.keys(p).length >= LIMITS.MAX_AUTH_PROPERTIES) { delete p[Object.keys(p)[0] ?? ""]; warn(); } p["reported-mechanism"] = m[1].slice(0, LIMITS.MAX_FIELD_CHARS); }
+        const p = properties(part.slice(m[0].length), false, warn, onPropertyLimit);
+        if (!mech.success && m[1]) { if (Object.keys(p).length >= LIMITS.MAX_AUTH_PROPERTIES) { delete p[Object.keys(p)[0] ?? ""]; onPropertyLimit(); warn(); } p["reported-mechanism"] = m[1].slice(0, LIMITS.MAX_FIELD_CHARS); }
         add(make(h, source, mech.success ? mech.data : "unknown", bounded(m[2]), server, p, i, bounded(m[2]) === null));
       }
     } else if (source === "received-spf") {
       const first = parts[0] ?? "";
       const m = /^([^\s]+)(?:\s+|$)/.exec(first);
-      const p = properties([first.slice(m?.[0].length ?? 0), ...parts.slice(1)].join(" "), false, warn);
+      const p = properties([first.slice(m?.[0].length ?? 0), ...parts.slice(1)].join(" "), false, warn, onPropertyLimit);
       add(make(h, source, "spf", bounded(m?.[1]), bounded(p.receiver), p, null, m !== null && bounded(m[1]) === null));
     } else {
-      const p = properties(h.unfoldedValue, true, warn);
+      const p = properties(h.unfoldedValue, true, warn, onPropertyLimit);
       const arc = source !== "dkim-signature";
       const i = arc ? instance(p.i) : null;
       if (arc && i === null) diagnose(`Header ${h.index}: invalid or missing ARC instance.`);
@@ -144,7 +149,7 @@ export function analyzeAuthentication(email: ParsedEmail): { findings: Finding[]
       add(make(h, source, arc ? "arc" : "dkim", verdict.raw, null, p, i, verdict.invalid));
     }
   }
-  if (findings.length >= LIMITS.MAX_AUTH_FINDINGS) limitations.push("Authentication finding limit reached; additional results may be omitted.");
+  if (capped) limitations.push("Authentication finding limit reached; additional results may be omitted.");
   if (!findings.length) note("No usable authentication assertions; insufficient evidence.");
   return { findings, limitations, diagnostics };
 }

@@ -14,10 +14,20 @@ describe("Sanitized sample-derived fixtures", () => {
   for (const [i, scl] of [7, -1, 9, null, 1, 1, null].entries()) {
     it(`sample ${i + 1}`, () => {
       const report = run(readFileSync(new URL(`./fixtures/phase4/header${i + 1}.txt`, import.meta.url), "utf8"));
+      if (i === 1 || i === 2) {
+        const spf = report.authentication.find(a => a.mechanism === "spf");
+        expect(spf?.reportedResult).toBe(i === 1 ? "none" : "fail");
+        expect(spf?.reportedBy?.authservId).toBeNull();
+        expect(spf?.independentlyVerified).toBe(false);
+      }
       expect(report.exchange.present).toBe(scl !== null);
       if (scl !== null) expect(report.exchange.entries.some(e => e.key === "SCL" && e.rawValue.trim() === String(scl) && e.interpretation.status === "documented")).toBe(true);
       if (i === 0 || i === 1 || i === 3) expect(report.findings.some(f => f.ruleId === "DET-002")).toBe(true);
       if (i === 4 || i === 5) {
+        const composite = report.authentication.find(a => a.mechanism === "compauth");
+        expect(composite?.reportedResult).toBe("pass");
+        expect(composite?.properties.reason).toBe("100");
+        expect(composite?.independentlyVerified).toBe(false);
         expect(report.exchange.entries.some(e => e.key === "SFV" && e.rawValue === "NSPM" && e.interpretation.status === "documented")).toBe(true);
         expect(report.exchange.entries.some(e => e.key === "CAT" && e.rawValue === "NONE" && e.interpretation.status === "documented")).toBe(true);
       }

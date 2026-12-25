@@ -29,6 +29,7 @@ function spam(header: RawHeader): VendorObservation {
   const value = header.unfoldedValue.trim();
   if (value.length > LIMITS.MAX_FIELD_CHARS || (name !== "x-spam-report" && value.includes("=?"))) return out;
   const bad = () => { out.status = "malformed"; out.fields = {}; return out; };
+  // eslint-disable-next-line no-control-regex -- Reject unsafe control characters while permitting horizontal tabs.
   if (/[\x00-\x08\x0a-\x1f\x7f]/.test(value)) return bad();
   if (name === "x-spam-level") {
     if (!/^\**$/.test(value)) return bad();

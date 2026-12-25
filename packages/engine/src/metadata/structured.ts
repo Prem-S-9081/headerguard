@@ -95,7 +95,7 @@ export function metadataFields(name: string, value: string): Record<string, stri
     }
     if (name === "content-type" && fields.mediaType?.startsWith("multipart/")) {
       const boundary = parameters.get("boundary");
-      if (boundary && /^[A-Za-z0-9'()+_,.\/:=? -]{1,70}$/.test(boundary) && !boundary.endsWith(" ")) {
+      if (boundary && /^[A-Za-z0-9'()+_,./:=? -]{1,70}$/.test(boundary) && !boundary.endsWith(" ")) {
         fields.reportedBoundaryPresent = "yes";
       }
     }

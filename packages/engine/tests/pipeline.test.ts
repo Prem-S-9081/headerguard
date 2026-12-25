@@ -46,7 +46,7 @@ describe("Phase 4 pipeline", () => {
     ).toBe(true);
 
     expect(result.value.schemaVersion)
-      .toBe("2.1");
+      .toBe("3.10");
 
     expect(result.value.reportId)
       .toBe(metadata.reportId);

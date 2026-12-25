@@ -8,7 +8,7 @@ export function parseReceived(h: RawHeader, hopIndex: number, incomplete = false
   // A malformed scan is never valid evidence; tokenizing it is also quadratic on unterminated quotes.
   const trace = malformed ? "" : (parts[0] ?? "");
   const issues: string[] = [];
-  const tokens = trace.match(/"(?:\\.|[^"\\])*"|\[[^\]]*\]|[^\s"\[\]]+/g) ?? [];
+  const tokens = trace.match(/"(?:\\.|[^"\\])*"|\[[^\]]*\]|[^\s"[\]]+/g) ?? [];
   const clauses = new Map<string, string>();
   let ambiguous = false;
   for (let i = 0; i < tokens.length; i++) {

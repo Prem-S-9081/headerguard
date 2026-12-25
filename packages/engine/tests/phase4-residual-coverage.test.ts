@@ -51,8 +51,9 @@ it("rejects decoded EML headers above the character cap even below the byte cap"
   expect(validateInput(eml(text))).toMatchObject({ ok: false, error: { code: "HEADER_BLOCK_TOO_LARGE" } });
 });
 
-it("excludes LF-delimited bodies and tolerates leading blank bytes", () => {
-  const result = validateInput(eml("\n\nFrom: a@example.com\n\nprivate body\u0000"));
+it("excludes LF-delimited bodies and rejects empty EML header blocks", () => {
+  expect(validateInput(eml("\n\nFrom: a@example.com"))).toMatchObject({ ok: false, error: { code: "EMPTY_INPUT" } });
+  const result = validateInput(eml("From: a@example.com\n\nprivate body\u0000"));
   expect(result).toMatchObject({ ok: true, value: { headerText: "From: a@example.com\n", bodyIgnored: true } });
 });
 

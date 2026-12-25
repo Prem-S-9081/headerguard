@@ -9,8 +9,8 @@ export function trimWsp(s: string): string {
   return s.slice(a, b);
 }
 
-/** RFC 5322 §2.2.3 unfolding: remove CRLF (or LF) that is followed by WSP. */
-export const unfold = (raw: string): string => raw.replace(/\r?\n(?=[ \t])/g, "");
+/** RFC 5322 §2.2.3 unfolding: remove CRLF, LF or bare CR that is followed by WSP. */
+export const unfold = (raw: string): string => raw.replace(/(?:\r\n|\r|\n)(?=[ \t])/g, "");
 
 export function lowerAscii(s: string): string {
   return s.toLowerCase();

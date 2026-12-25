@@ -11,3 +11,4 @@ export * from "./report";
 export * from "./vendor";
 
 export * from "./metadata";
+export * from "./completeness";

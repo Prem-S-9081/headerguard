@@ -1,0 +1,36 @@
+name: Semgrep Security
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '30 5 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SEMGREP_SEND_METRICS: 'off'
+      SEMGREP_ENABLE_VERSION_CHECK: '0'
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Install pinned scanner
+        run: |
+          python3 -m venv "$RUNNER_TEMP/semgrep-venv"
+          "$RUNNER_TEMP/semgrep-venv/bin/python" -m pip install 'semgrep==1.190.0'
+          echo "$RUNNER_TEMP/semgrep-venv/bin" >> "$GITHUB_PATH"
+      - name: Validate rules
+        run: semgrep scan --validate --config .semgrep/headerguard-security.yml --metrics=off
+      - name: Test rules
+        run: semgrep --test .semgrep --metrics=off
+      - name: Scan production source (advisory findings)
+        run: |
+          targets=(packages/engine/src)
+          if [ -d apps/web/src ]; then targets+=(apps/web/src); fi
+          semgrep scan --config .semgrep/headerguard-security.yml --metrics=off --disable-nosem --strict "${targets[@]}"

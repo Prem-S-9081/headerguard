@@ -16,6 +16,7 @@ function group(vendor: VendorObservation["vendor"], specs: readonly Spec[]): Ven
     const out: VendorObservation = { vendor, evidence: evidence(header), trust: unknownTrust(), status: "opaque", fields: {}, source: spec?.[2] ?? null };
     const value = header.unfoldedValue.trim();
     if (!spec || spec[1] === "opaque" || value.length > LIMITS.MAX_FIELD_CHARS || value.includes("=?")) return out;
+    // eslint-disable-next-line no-control-regex -- Reject control characters in structured vendor evidence.
     if (!value || /[\x00-\x1f\x7f]/.test(value)) { out.status = "malformed"; return out; }
     switch (spec[1]) {
       case "number": {

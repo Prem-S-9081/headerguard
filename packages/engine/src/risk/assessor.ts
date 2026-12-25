@@ -1,3 +1,4 @@
+import { INCOMPLETE_WARNING } from "../schemas/completeness";
 import { LIMITS } from "../limits";
 import type {
   RiskAssessment,
@@ -15,6 +16,7 @@ const SEVERITY_RANK: Record<Severity, number> = {
 
 export function assessRisk(
   findings: readonly SecurityFinding[],
+  incomplete = false,
 ): RiskAssessment {
   const bounded = findings
     .slice(0, LIMITS.MAX_FINDINGS)
@@ -91,6 +93,7 @@ export function assessRisk(
   }
 
   const limitations = [
+    ...(incomplete ? [INCOMPLETE_WARNING] : []),
     "This assessment is based on available header evidence.",
     "Reported authentication and vendor assertions are not independently verified.",
     "Correlated findings are not counted as independent threat indicators.",
@@ -113,9 +116,10 @@ export function assessRisk(
   return {
     classification,
     summary:
-      classification === "informational"
+      (incomplete ? "Incomplete header analysis. " : "") +
+      (classification === "informational"
         ? "Insufficient evidence to establish a security threat."
-        : `Header evidence warrants ${classification}-severity review.`,
+        : `Header evidence warrants ${classification}-severity review.`),
     rationale,
     contributingFindingIds: contributors.map(
       (finding) => finding.id,

@@ -100,13 +100,40 @@ describe("Identity analyzer", () => {
     ).toBe(true);
   });
 
-  it("does not compare ambiguous Reply-To headers", () => {
+  it("compares retained Reply-To headers without establishing a unique reply identity", () => {
     const result = run(
       "From: sender@example.com",
       "Reply-To: sender@other.example",
       "Reply-To: sender@third.example",
     );
 
-    expect(result.signals).toEqual([]);
+    expect(result.signals.map(s => s.kind)).toContain("reply-to-domain-mismatch");
+  });
+});
+describe("Phase 4R-C identity regression", () => {
+  it("compares all Reply-To mailboxes in a single field", () => {
+    const result = run("From: a@bank.com", "Reply-To: a@bank.com, b@other.example");
+    expect(result.signals.find(s => s.kind === "reply-to-domain-mismatch")?.evidence).toHaveLength(2);
+  });
+  it("accepts multiple matching reply domains", () => {
+    expect(run("From: a@bank.com", "Reply-To: a@bank.com, b@bank.com").signals).toEqual([]);
+  });
+  it("reports multiple authors without claiming a conflict", () => {
+    expect(run("From: a@bank.com, b@bank.com", "Sender: a@bank.com").signals.map(s => s.kind)).toEqual(["multiple-from-mailboxes"]);
+  });
+  it("compares Unicode and ASCII IDNA equivalents", () => {
+    expect(run("From: a@bücher.example", "Reply-To: b@xn--bcher-kva.example").signals).toEqual([]);
+  });
+  it("compares distinct internationalized domains", () => {
+    expect(run("From: a@bücher.example", "Reply-To: b@other.example").signals.map(s => s.kind)).toContain("reply-to-domain-mismatch");
+  });
+  it("discloses unsupported reply domains", () => {
+    expect(run("From: a@bank.com", "Reply-To: b@bad_domain.example").limitations.join(" ")).toMatch(/could not be compared/);
+  });
+  it("detects a bracketed mailbox inside a display name", () => {
+    expect(run('From: "CEO <a@bank.com>" <b@other.example>').signals.map(s => s.kind)).toContain("display-name-mismatch");
+  });
+  it("does not flag matching embedded mailbox", () => {
+    expect(run('From: "CEO <a@bank.com>" <a@bank.com>').signals).toEqual([]);
   });
 });

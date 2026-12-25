@@ -25,6 +25,7 @@ export interface MetadataObservation {
 }
 export function metadataOpaque(parsed: ParsedEmail, header: ParsedEmail["headers"][number]): boolean {
   const value = header.unfoldedValue.trim();
+  // eslint-disable-next-line no-control-regex -- Reject unsafe control characters while permitting horizontal tabs.
   return incompleteHeader(parsed, header) || value.length > LIMITS.MAX_FIELD_CHARS || !value || value.includes("=?") || /[\x00-\x08\x0a-\x1f\x7f]/.test(value);
 }
 export function analyzeMetadata(parsed: ParsedEmail): { observations: MetadataObservation[]; limitations: string[] } {

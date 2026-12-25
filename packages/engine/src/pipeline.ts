@@ -1,4 +1,5 @@
-import { fitsReportBudget } from "./report-budget";
+import { fitAnalysisReport } from "./partial-report";
+import { REPORT_BUDGET_ISSUE } from "./schemas/report";
 import { LIMITS } from "./limits";
 import { validateInput } from "./input/handler";
 import { fail, type Result } from "./input/types";
@@ -6,10 +7,12 @@ import { parseHeaderBlock } from "./parser/parse";
 
 import {
   AnalysisReportSchema,
+  SummaryOnlyReportSchema,
   ParsedEmailSchema,
   AuthenticationFindingSchema,
   RoutingHopSchema,
   type AnalysisReport,
+  type AnalyzerLimitReason,
   type ParsedEmail,
 } from "./schemas";
 
@@ -132,10 +135,10 @@ export function analyzeEmailInput(
       return fail("INTERNAL_ERROR");
     }
 
-    if (!fitsReportBudget(parsed)) return fail("REPORT_TOO_LARGE");
 
-    const routing = analyzeRouting(parsed);
-    const auth = analyzeAuthentication(parsed);
+    const analyzerReasons = new Set<AnalyzerLimitReason>();
+    const routing = analyzeRouting(parsed, () => analyzerReasons.add("routing-hop-limit"));
+    const auth = analyzeAuthentication(parsed, () => analyzerReasons.add("authentication-finding-limit"), () => analyzerReasons.add("authentication-property-limit"), () => analyzerReasons.add("authentication-uncertainty"));
 
     if (
       routing.hops.length > LIMITS.MAX_HOPS ||
@@ -154,8 +157,8 @@ export function analyzeEmailInput(
       return fail("INTERNAL_ERROR");
     }
 
-    const exchange = analyzeExchange(parsed);
-    const identity = analyzeIdentity(parsed, auth.findings);
+    const exchange = analyzeExchange(parsed, () => analyzerReasons.add("exchange-entry-limit"), () => analyzerReasons.add("exchange-uncertainty"));
+    const identity = analyzeIdentity(parsed, auth.findings, () => analyzerReasons.add("identity-uncertainty"));
 
     const vendors = analyzeVendors(parsed);
     const messageMetadata = analyzeMetadata(parsed);
@@ -167,9 +170,11 @@ export function analyzeEmailInput(
       exchange,
       identity,
       authenticationDiagnostics: auth.diagnostics,
-    });
+    }, () => analyzerReasons.add("detection-finding-limit"));
 
-    const risk = assessRisk(findings);
+    const reasons = [...parsed.limitReasons, ...analyzerReasons];
+    const incomplete = reasons.length > 0;
+    const risk = assessRisk(findings, incomplete);
 
     const reportMetadata =
       metadata ?? createMetadata();
@@ -179,6 +184,7 @@ export function analyzeEmailInput(
     }
 
     const limitations = boundLimitations([
+      ...(incomplete ? [risk.limitations[0]!] : []),
       "HeaderGuard performs local header analysis only.",
       "No independent cryptographic verification was performed.",
       ...routing.limitations,
@@ -189,7 +195,8 @@ export function analyzeEmailInput(
     ]);
 
     const report: AnalysisReport = {
-      schemaVersion: "2.1",
+      schemaVersion: "3.10",
+      completeness: { headerAnalysis: incomplete ? "incomplete" : "complete", reportOutput: "complete", reasons },
       trustBoundary: { status: "unestablished", reason: "no-trusted-receiving-context" },
       reportId: reportMetadata.reportId,
       engineVersion: "0.0.0",
@@ -212,19 +219,23 @@ export function analyzeEmailInput(
       limitations,
     };
 
-    if (!fitsReportBudget(report)) return fail("REPORT_TOO_LARGE");
+    // The public schema already checks the serialized byte budget. Avoid
+    // walking every normal report twice; only fit on a budget-only rejection.
+    const checked = AnalysisReportSchema.safeParse(report);
+    if (checked.success) return { ok: true, value: checked.data };
 
-    const checked =
-      AnalysisReportSchema.safeParse(report);
+    if (!checked.error.issues.every(issue =>
+      issue.code === "custom" && issue.path.length === 0 &&
+      issue.message === REPORT_BUDGET_ISSUE
+    )) return fail("INTERNAL_ERROR");
 
-    if (!checked.success) {
-      return fail("INTERNAL_ERROR");
-    }
+    const bounded = fitAnalysisReport(report);
+    if (!bounded) return fail("REPORT_TOO_LARGE");
 
-    return {
-      ok: true,
-      value: checked.data,
-    };
+    const validatedPartial = (bounded.evidenceMode === "summary-only"
+      ? SummaryOnlyReportSchema : AnalysisReportSchema).safeParse(bounded);
+    if (!validatedPartial.success) return fail("INTERNAL_ERROR");
+    return { ok: true, value: validatedPartial.data };
   } catch {
     return fail("INTERNAL_ERROR");
   }

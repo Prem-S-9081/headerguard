@@ -49,7 +49,7 @@ export function domain(value: string | null, mailboxAllowed = true): string | nu
   if (mailboxAllowed && candidate.includes("@")) {
     const pieces = candidate.split("@");
     const local = pieces[0] ?? "";
-    if (pieces.length !== 2 || local.length > 64 || !local.split(".").every(p => /^[a-z0-9!#$%&'*+\/=?^_`{|}~-]+$/i.test(p))) return null;
+    if (pieces.length !== 2 || local.length > 64 || !local.split(".").every(p => /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+$/i.test(p))) return null;
     candidate = pieces[1] ?? "";
   }
   const s = candidate.toLowerCase();
@@ -69,6 +69,7 @@ export function exchangeCompoundValue(h: RawHeader): string | null {
   // Do not reinterpret mixed literal/encoded syntax or incomplete decoding.
   if (!/^(?:=\?[^?\s]+\?[bBqQ]\?[^?\s]+\?=(?:[ \t]+|$))+$/.test(raw)) return null;
   const decoded = h.decodedValue;
+  // eslint-disable-next-line no-control-regex -- Reject control characters in decoded header evidence.
   if (!decoded || decoded.includes("=?") || /[\x00-\x1f\x7f\ufffd]/.test(decoded) || decoded.length >= LIMITS.MAX_HEADER_VALUE_CHARS) return null;
   return decoded;
 }
