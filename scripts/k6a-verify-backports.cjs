@@ -39,31 +39,22 @@ function verify(root, files) {
 }
 
 verify(uriRoot, {
-  'dist/es5/uri.all.js':
-    '6129f8f26d79df9142a5d2e6eefdd8f7342c93c22f140fa66c99ceaabc08d6aa',
-  'dist/es5/uri.all.js.map':
-    '35709c90fe8215c297ecdd3ac1e931723d3eb1f75f8d3ab2d47243b62d823b46',
-  'dist/es5/uri.all.min.js':
-    'a4f82195aa8f859b05da3e2cfb1e8374e1656104c7bc73f3643e2361106cfd06',
-  'dist/es5/uri.all.min.js.map':
-    'b0815d4fe236fba16ec1025136dda792ef9a3db612bd423a66bc64784cb04b7d',
-  'dist/esnext/schemes/mailto.js':
-    '53dfffee3ec386ac0a052ad975ffc6b255139e6b5f9e3c716e8609f92a147476',
-  'dist/esnext/schemes/mailto.js.map':
-    'dbe72ac24d3ead0ca334c7a41ccaa3352e2193bf3a5e1c7fc6dca2380b88f87a',
-  'dist/esnext/uri.js':
-    '8e1bf785f970c4fc478a16f2c54aabb31594bf8fc655f07a900cfbfa7545b090',
-  'dist/esnext/uri.js.map':
-    '0ee612ee5b298b4e2a68109d0e73f2499621605cbeb3377523e69d1133d60186'
+  "dist/es5/uri.all.js": "600a363c071f80e9bd9606ed2c53890d816d9ffea9b20f0b70a874be50676c8f",
+  "dist/es5/uri.all.js.map": "88e832ccd821f4dfd5108c5776375952df794ab3ef1923ebfb2ce3798c08bf6b",
+  "dist/es5/uri.all.min.js": "66c21256c3f5cd2168151029708cd27901e210711e576dacca4f409b07c5c18b",
+  "dist/es5/uri.all.min.js.map": "74085d304788bb179a4e09e423618ecd16ea3541378ed0078f5c1b50c26232b7",
+  "dist/esnext/regexps-uri.js": "fd96b42084594fe8c14fa7ac1e39ac1a2d21a238ea3e2afb5823885fbc676876",
+  "dist/esnext/schemes/mailto.js": "17143b2c3c28c5c4b8135ceb2b970058c7a6b53ad7070791fc4ad2e187399fa1",
+  "dist/esnext/schemes/mailto.js.map": "2e14445e5fe2b5a9a102e550ec2124c8f9add069ddc18ff3aad383a282d918b9",
+  "dist/esnext/uri.js": "62e0f749fbf2eabbb7e58359a7ab93b3a2f0d958d42a5cac2d9377f471b85bbc",
+  "dist/esnext/uri.js.map": "f11c44eb55d842f78b592090650e7c0d12b7cf55143a4ebb187171997b4adaf4",
+  "package.json": "13f6722afc3b74de0487b56d3087df1954a156e93f341aebb6ca9c1471891d6b"
 });
-
 verify(ajvRoot, {
-  'dist/ajv.bundle.js':
-    'ea48dd1b1914f65fb9c09260fb9778f3ad151f5db7aca7cff432a9aaee36cc04',
-  'dist/ajv.min.js':
-    '7c279cb020c655ce36b3fbc4da7eb0c91fb44787fa55405c893c32c9d1ae43c3',
-  'dist/ajv.min.js.map':
-    '21d44bb68e7a1059cb0a7204870338e8e2c5ed56a8f8a548801627f5623c2bb9'
+  "dist/ajv.bundle.js": "0e1865efe2214950d39c061c3563dfc453d29f420655d2231acc387f5b7c97ed",
+  "dist/ajv.min.js": "f2c92fdd5ff07023a528e90a79d6fe8506c6867ed7bf9fc3850395a12f09d11d",
+  "dist/ajv.min.js.map": "1b0340ee5145f880fce9ac94df683dd3026d319775ed70f1e736a98a4de13fd0",
+  "package.json": "be4fd09eb4658674ed5ffb9da2786d2056fd78429192a3619e0458f84fe0ca6b"
 });
 
 function testUri(U) {
