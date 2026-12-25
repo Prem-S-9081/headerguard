@@ -39,6 +39,9 @@ jobs:
       - name: Verify AJV embedded-bundle security
         run: timeout 60s node scripts/k6a-verify-ajv-bundles.cjs
 
+      - name: Verify all five corrected URI distributions
+        run: timeout 60s node --experimental-vm-modules scripts/k6b-verify-distributions.cjs
+
       - name: Run typecheck, lint and build
         run: pnpm exec turbo run typecheck lint build --force --concurrency=1
 

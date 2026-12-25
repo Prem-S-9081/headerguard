@@ -6,10 +6,10 @@ settings:
 
 patchedDependencies:
   ajv@6.15.0:
-    hash: fu2jsb7gig6cbwjr25yqevp73q
+    hash: 3gc6ysysj4msqcl6iahkot5eei
     path: patches/ajv@6.15.0.patch
   uri-js@4.4.1:
-    hash: qbthkjlgt4n6crpknfg5mi6ppq
+    hash: kjtf3lzauf3dp6tafkjxu3zzzu
     path: patches/uri-js@4.4.1.patch
 
 importers:
@@ -1472,12 +1472,12 @@ snapshots:
 
   acorn@8.19.2: {}
 
-  ajv@6.15.0(patch_hash=fu2jsb7gig6cbwjr25yqevp73q):
+  ajv@6.15.0(patch_hash=3gc6ysysj4msqcl6iahkot5eei):
     dependencies:
       fast-deep-equal: 3.1.3
       fast-json-stable-stringify: 2.1.0
       json-schema-traverse: 0.4.1
-      uri-js: 4.4.1(patch_hash=qbthkjlgt4n6crpknfg5mi6ppq)
+      uri-js: 4.4.1(patch_hash=kjtf3lzauf3dp6tafkjxu3zzzu)
 
   assertion-error@2.0.1: {}
 
@@ -1569,7 +1569,7 @@ snapshots:
       '@humanwhocodes/module-importer': 1.0.1
       '@humanwhocodes/retry': 0.4.3
       '@types/estree': 1.0.11
-      ajv: 6.15.0(patch_hash=fu2jsb7gig6cbwjr25yqevp73q)
+      ajv: 6.15.0(patch_hash=3gc6ysysj4msqcl6iahkot5eei)
       cross-spawn: 7.1.2
       debug: 4.4.3
       escape-string-regexp: 4.0.0
@@ -1844,7 +1844,7 @@ snapshots:
 
   undici-types@6.21.0: {}
 
-  uri-js@4.4.1(patch_hash=qbthkjlgt4n6crpknfg5mi6ppq):
+  uri-js@4.4.1(patch_hash=kjtf3lzauf3dp6tafkjxu3zzzu):
     dependencies:
       punycode: 2.3.1
 
