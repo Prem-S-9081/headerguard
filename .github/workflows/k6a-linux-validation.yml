@@ -1,0 +1,68 @@
+
+name: K6A Linux Validation
+
+on:
+  push:
+    branches:
+      - security/k6a-linux-validation
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda
+        with:
+          version: 9.15.4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+
+      - name: Verify toolchain
+        run: |
+          node --version
+          pnpm --version
+          test "$(pnpm --version)" = "9.15.4"
+
+      - name: Install patched dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Verify installed backports
+        run: timeout 60s node scripts/k6a-verify-backports.cjs
+
+      - name: Typecheck lint and build
+        run: pnpm exec turbo run typecheck lint build --force --concurrency=1
+
+      - name: Workspace regression tests
+        run: pnpm exec turbo run test --force --concurrency=1
+
+      - name: H4E acceptance
+        run: pnpm --filter @headerguard/engine exec vitest run --config vitest.h4e.config.ts
+
+      - name: I8 security regressions
+        run: pnpm --filter @headerguard/engine exec vitest run tests/phase4r-i8-reassessment.test.ts
+
+      - name: ReDoS regressions
+        run: pnpm --filter @headerguard/engine exec vitest run tests/redos.regression.test.ts
+
+      - name: Dependency audit
+        run: pnpm audit --audit-level low
+
+      - name: Production dependency audit
+        run: pnpm audit --prod --audit-level low
+
+      - name: Verify repository integrity
+        run: git diff --exit-code
